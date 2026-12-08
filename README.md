@@ -54,7 +54,7 @@
 1. في صفحة المستودع افتح `Settings` ثم `Pages`.
 2. في `Source` اختر `Deploy from a branch`.
 3. اختر الفرع `main` والمجلد `/ (root)`، ثم اضغط `Save`.
-4. بعد دقيقة أو دقيقتين يعمل الرابط: https://ibrahimgamaan.github.io/mahami/
+4. بعد دقيقة أو دقيقتين يعمل الرابط: https://ibrahimgamaan.github.io/Mahami/
 
 ### 3. السماح بتسجيل الدخول من نطاق الاستضافة
 
