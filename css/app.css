@@ -460,7 +460,7 @@ select.inp{padding:0 8px}
 .bnav{display:none}
 .sscrim{display:none}
 
-@media(max-width:1279px){.dwrap{animation:slide .18s}}
+@media(max-width:1279px){.dwrap.enter{animation:slide .18s}}
 @keyframes slide{from{transform:translateX(-30px);opacity:.5}to{transform:none;opacity:1}}
 @media(max-width:900px){
 body{font-size:15px}

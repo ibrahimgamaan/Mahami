@@ -370,6 +370,7 @@ ${t.rep||t.ser?`<div class="recbar"><span>${ic('rep')} مهمة متكررة. ا
 <div class="fld"><span class="lb">الحالة${each&&openPid?' في هذا المشروع':''}</span><div class="opts">${ST_KEYS.map(s=>`<button class="opt ${st===s?'on':''}" data-act="dstatus" data-v="${s}">${esc(L(s))}</button>`).join('')}</div></div>
 ${st==='waiting'?`<div class="fld"><label for="dWait">بانتظار من؟</label><input class="inp" id="dWait" value="${esc(t.waitFor)}" placeholder="مثلاً: الاستشاري، المالية" list="pplList"></div>`:''}
 <div class="fld"><span class="lb">الأولوية</span><div class="opts">${[4,3,2,1,0].map(p=>`<button class="opt ${pri(t)===p?'on':''}" data-act="dpri" data-v="${p}">${p>=1?`<span class="dot" style="background:${PRI_C[p]}"></span>`:''}${esc(PRI(p))}</button>`).join('')}</div></div>
+<div class="fld"><span class="lb">موعد سريع</span><div class="opts">${[[today(),'اليوم'],[addD(today(),1),'غداً'],[addD(weekStart(today()),7),'الأسبوع القادم']].map(([d,x])=>`<button class="opt ${t.due===d?'on':''}" data-act="dquick" data-v="${d}">${x}</button>`).join('')}${t.due?`<button class="opt" data-act="dquick" data-v="">بلا موعد</button>`:''}</div></div>
 <div class="fld grid2"><div><label for="dDue">الاستحقاق</label><input class="inp" type="date" id="dDue" value="${esc(t.due)}"></div><div><label for="dTime">الوقت</label><input class="inp" type="time" id="dTime" value="${esc(t.time)}"></div>
 <div><label for="dStart">تاريخ البداية</label><input class="inp" type="date" id="dStart" value="${esc(t.start||'')}"></div><div><label for="dType">النوع</label><select class="inp" id="dType"><option value="task" ${t.type!=='appt'?'selected':''}>مهمة</option><option value="appt" ${t.type==='appt'?'selected':''}>موعد</option></select></div></div>
 <div class="fld"><span class="lb">النطاق</span><div class="opts">
@@ -398,11 +399,11 @@ ${rem.length&&!(('Notification' in window)&&Notification.permission==='granted')
 <div class="fld"><span class="lb">${ic('link')}الروابط والمرفقات</span>${(t.links||[]).map((l,i)=>`<div class="lnk">${ic('link')}<a href="${esc(l.u)}" target="_blank" rel="noopener noreferrer">${esc(l.n||l.u)}</a><button class="icb" data-act="lrm" data-v="${i}" aria-label="إزالة">${ic('x')}</button></div>`).join('')}
 <div class="mrow" style="margin-top:6px"><input class="inp" id="dLink" placeholder="الصق رابطاً (ملف على Drive، مستند، موقع)" dir="ltr" inputmode="url"><button class="btn sm" data-act="ladd">إضافة</button></div></div>
 <div class="fld"><span class="lb">سجل النشاط</span><ul class="log">${[...(t.log||[])].reverse().slice(0,15).map(l=>`<li><span>${esc(l.x)}</span><time>${ago(l.at)}</time></li>`).join('')}</ul></div>
-<div class="dfoot">${t.deleted||t.archived?`<button class="btn sm" data-act="drestore">${ic('undo')}استعادة</button>`:''}<button class="btn sm" data-act="ddup">${ic('copy')}نسخ</button>${t.archived?'':`<button class="btn sm" data-act="darch">${ic('archive')}أرشفة</button>`}<button class="btn sm del" data-act="ddel">${ic('trash')}${t.deleted?'حذف نهائي':'حذف'}</button></div>
+${t.deleted||t.archived?`<div class="dfoot"><button class="btn sm" data-act="drestore">${ic('undo')}استعادة</button></div>`:''}
 </div></aside>`;
-  const sc=$('#detail')?.scrollTop||0;const keep={};for(const k of ['dLink','dPerson','dStep'])keep[k]=$('#'+k)?.value||'';
-  $('#dock').innerHTML=html;$('#detail').scrollTop=sc;for(const k in keep)if(keep[k]&&$('#'+k))$('#'+k).value=keep[k];
-  $('#layer').innerHTML=innerWidth<1280?'<div class="scrim" data-act="close"></div>':'';
+  const was=$('#detail');const sc=was?.scrollTop||0;const keep={};for(const k of ['dLink','dPerson','dStep'])keep[k]=$('#'+k)?.value||'';
+  $('#dock').innerHTML=html;const d=$('#detail');if(!was)d.classList.add('enter');d.scrollTop=sc;for(const k in keep)if(keep[k]&&$('#'+k))$('#'+k).value=keep[k];
+  const wantScrim=innerWidth<1280;if(wantScrim!==!!$('#layer .scrim'))$('#layer').innerHTML=wantScrim?'<div class="scrim" data-act="close"></div>':'';
 }
 
 /* ---------- قائمة الإجراءات السريعة ---------- */
@@ -488,7 +489,10 @@ function startGhost(e){
 }
 document.addEventListener('pointermove',e=>{
   if(!drag)return;e.preventDefault();
-  if(!drag.moved){if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<6)return;startGhost(e)}
+  if(!drag.moved){if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<6)return;
+    /* حركة أفقية تبدأ عند الحافة اليمنى في الجوال هي سحب لفتح القائمة الجانبية، لا لترتيب المهام */
+    if(isPhone()&&!drag.board&&drag.x0>innerWidth-56&&Math.abs(e.clientX-drag.x0)>Math.abs(e.clientY-drag.y0)*1.2){drag=null;return}
+    startGhost(e)}
   drag.gh.style.top=(e.clientY-drag.dy)+'px';drag.gh.style.left=(e.clientX-drag.dx)+'px';
   const sc=drag.kind==='p'?$('#side'):null;
   if(sc){const r=sc.getBoundingClientRect();if(e.clientY<r.top+60)sc.scrollTop-=10;else if(e.clientY>r.bottom-60)sc.scrollTop+=10}
@@ -564,7 +568,9 @@ document.addEventListener('click',e=>{
   if(act==='joinfam'){import('./store.js').then(s=>s.joinFamily(a.dataset.v)).then(()=>toast('انضممت إلى مساحة العائلة')).catch(er=>toast('تعذر الانضمام: '+(er.code||'')));return}
   if(act==='kpiwait'){F.st='waiting'}
   if(!openId)return;const t=S.t[openId];if(!t)return;
-  if(act==='dmenu'){popMenu(a,taskMenuHtml(t,openPid),m=>{if(m==='toggle'){setDone(openId,openPid,!doneIn(t,openPid));return}applyTaskAction([openId],m,openPid)});return}
+  if(act==='dmenu'){popMenu(a,`<button data-m="move">${ic('move')}نقل إلى…</button><button data-m="dup">${ic('copy')}نسخ المهمة</button>${t.deleted||t.archived?`<button data-m="restore">${ic('undo')}استعادة</button>`:`<button data-m="arch">${ic('archive')}أرشفة</button>`}<hr><button data-m="del" class="del">${ic('trash')}${t.deleted?'حذف نهائي':'حذف'}</button>`,m=>{
+    const id2=openId;if(m==='restore'){restore(id2);renderDetail();return}if(m==='arch'){closeDetail();applyTaskAction([id2],'arch');return}if(m==='del'){if(!t.deleted)closeDetail();applyTaskAction([id2],'del');return}applyTaskAction([id2],m,openPid)});return}
+  if(act==='dquick'){const v=a.dataset.v;recEdit(x=>{x.due=v;if(!v)x.time='';if(x.status==='postponed'&&v)x.status='new'},v?'الموعد: '+fDM.format(parseD(v)):'أُزيل الموعد');renderDetail();return}
   if(act==='recscope'){ui.recScope=a.dataset.v;saveUi();renderDetail();return}
   if(act==='dstatus'){const before=clone(t);const c=setStatus(openId,a.dataset.v,openPid);if(c){closeDetail();render();toast('أُنجزت «'+t.title+'»، وأُنشئت التالية',()=>{hardDrop('t',c);put('t',before)},()=>openDetail(c))}else renderDetail();return}
   if(act==='drep'){const v=a.dataset.v;recEdit(x=>{x.rep=v;if(v&&!x.due)x.due=today();if(v&&!x.ser)x.ser=x.id;if(v==='days'&&!x.repDays?.length)x.repDays=[parseD(x.due||today()).getDay()];if(v==='every'){x.repN=x.repN||2;x.repU=x.repU||'d'}},'التكرار: '+REP[v]);renderDetail();return}
@@ -757,9 +763,54 @@ function route(){
   if(h&&viewInfo(h)){if(ui.view!==h){UI.sel=null;revPick=null}ui.view=h}
   saveUi();$('#side').classList.remove('open');if(innerWidth<1280||!openId)closeDetail();window.scrollTo(0,0);render();
 }
-addEventListener('hashchange',route);
+addEventListener('hashchange',()=>{backGuard=false;route()});
+
+/* ---------- زر الرجوع في الجوال ----------
+   كل طبقة تُفتح فوق الصفحة (قائمة، نافذة، بحث، قائمة جانبية، تفاصيل مهمة، قسم في الإعدادات)
+   تضيف خطوة في سجل المتصفح، فيغلقها زر الرجوع بدل الخروج من التطبيق. */
+let backGuard=false,backSkip=false,backQ=false;
+const layerOpen=()=>!!(document.querySelector('.menu,.modal,.gsearch')||$('#side').classList.contains('open')||openId||(ui.view==='settings'&&ui.setOpen));
+function closeTopLayer(){
+  if(document.querySelector('.menu')){closeMenu();return true}
+  const ms=[...document.querySelectorAll('.modal:not([data-menu-scrim])')];if(ms.length){const m=ms[ms.length-1];m.close?m.close():m.remove();return true}
+  const g=document.querySelector('.gsearch');if(g){g.remove();return true}
+  if($('#side').classList.contains('open')){$('#side').classList.remove('open');return true}
+  if(openId){closeDetail();return true}
+  if(ui.view==='settings'&&ui.setOpen){ui.setOpen=false;saveUi();render();scrollTo(0,0);return true}
+  return false;
+}
+function syncBack(){backQ=false;
+  if(!isPhone())return;
+  const open=layerOpen();
+  if(open&&!backGuard){history.pushState({mtg:1},'');backGuard=true}
+  else if(!open&&backGuard){backGuard=false;if(history.state?.mtg){backSkip=true;history.back()}}
+}
+const queueBack=()=>{if(!backQ){backQ=true;setTimeout(syncBack,0)}};
+new MutationObserver(queueBack).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+addEventListener('popstate',()=>{
+  if(backSkip){backSkip=false;return}
+  /* خطوة فارغة بقيت من طبقة أُغلقت بالتنقل إلى صفحة أخرى: نتخطاها حتى لا يحتاج الرجوع ضغطتين */
+  if(!backGuard){if(isPhone()&&history.state?.mtg&&!layerOpen()){backSkip=true;history.back()}return}
+  backGuard=false;closeTopLayer();queueBack();
+});
 document.addEventListener('click',e=>{if(e.target.closest('.side a'))$('#side').classList.remove('open')});
 addEventListener('scroll',()=>$('#top').classList.toggle('sc',scrollY>4),{passive:true});
+/* سحب الشاشة من الحافة اليمنى يفتح القائمة الجانبية وهي تتبع الإصبع، وسحبها إلى اليمين يغلقها */
+(()=>{const EDGE=56;let st=null;const side=()=>$('#side');
+  const end=()=>{if(!st)return;const s=side(),need=Math.min(70,st.w*.3);s.style.transition='';s.style.transform='';
+    if(st.lock==='x'){if(!st.open&&st.dx<-need)s.classList.add('open');else if(st.open&&st.dx>need)s.classList.remove('open')}st=null};
+  addEventListener('touchstart',e=>{st=null;if(!isPhone()||e.touches.length!==1||store.mode==='signedout')return;const t=e.touches[0],s=side(),open=s.classList.contains('open');
+    if(document.querySelector('.menu,.modal,.gsearch')||openId)return;
+    if(!open&&(t.clientX<innerWidth-EDGE||e.target.closest('.fpanel,.tabs,.ntb,input,textarea,[contenteditable]')))return;
+    if(open&&!(s.contains(e.target)||e.target.closest('.sscrim')))return;
+    st={x:t.clientX,y:t.clientY,open,dx:0,lock:null,w:s.offsetWidth};
+    /* إن أُعيد رسم العنصر تحت الإصبع لا يصل رفع الإصبع إلى الصفحة، فنستمع له على العنصر نفسه أيضاً */
+    e.target.addEventListener('touchend',end,{once:true});e.target.addEventListener('touchcancel',end,{once:true})},{passive:true});
+  addEventListener('touchmove',e=>{if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
+    if(st.lock===null){if(Math.abs(dx)<8&&Math.abs(dy)<8)return;st.lock=Math.abs(dx)>Math.abs(dy)*1.2?'x':'y';if(st.lock==='y'){st=null;return}side().style.transition='none'}
+    if(e.cancelable)e.preventDefault();st.dx=dx;const off=Math.min(st.w*1.05,Math.max(0,st.open?dx:st.w+dx));side().style.transform=`translateX(${off}px)`},{passive:false});
+  addEventListener('touchend',end);addEventListener('touchcancel',end);
+})();
 addEventListener('online',render);addEventListener('offline',render);
 let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{renderQaMode();if(openId)renderDetail()},200)});
 let installEvt=null;
