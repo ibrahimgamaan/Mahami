@@ -260,10 +260,13 @@ function checkReminders(){
 export function startReminders(){setInterval(checkReminders,30000);setTimeout(checkReminders,4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminders()})}
 
 /* =================== الإعدادات =================== */
-const SET=[['look','المظهر','palette'],['dash','نظرة عامة','grid'],['labels','المسميات','edit'],['status','الحالات والأولويات','flag'],['people','الأشخاص','users'],['projects','المشاريع','folder'],['notify','الإشعارات','bell'],['sync','المزامنة','sync'],['privacy','الحساب والخصوصية','shield'],['backup','النسخ والتصدير','save'],['help','الاختصارات والمساعدة','key']];
+const SET=[['look','المظهر','palette','السمة الفاتحة أو الداكنة وكثافة القوائم'],['dash','نظرة عامة','grid','الأقسام الظاهرة في الرئيسية وترتيبها'],['labels','المسميات','edit','غيّر أسماء الأقسام حسب طريقتك'],['status','الحالات والأولويات','flag','أسماء الحالات ومستويات الأولوية'],['people','الأشخاص','users','المسؤولون ومن تنتظرهم'],['projects','المشاريع','folder','إضافة المشاريع وتعديلها وأرشفتها'],['notify','الإشعارات','bell','التذكيرات وإذن الإشعارات'],['sync','المزامنة','sync','حالة الاتصال والحفظ على الحساب'],['privacy','الحساب والخصوصية','shield','تسجيل الخروج وحذف البيانات'],['backup','النسخ والتصدير','save','تصدير واستيراد ونسخ احتياطي'],['help','الاختصارات والمساعدة','key','اختصارات لوحة المفاتيح ونصائح']];
 export function settingsHtml(){
   const tab=ui.setTab&&SET.some(s=>s[0]===ui.setTab)?ui.setTab:'look';
-  return `<div class="set"><nav aria-label="أقسام الإعدادات">${SET.map(([k,x,i])=>`<a href="#settings" data-set="${k}" class="${tab===k?'on':''}">${ic(i)}${x}</a>`).join('')}</nav><div class="spane" id="spane">${pane(tab)}</div></div>`;
+  const ph=isPhone(),open=!ph||ui.setOpen;const cur=SET.find(s=>s[0]===tab);
+  const nav=`<nav aria-label="أقسام الإعدادات">${SET.map(([k,x,i,d])=>`<a href="#settings" data-set="${k}" class="${open&&tab===k?'on':''}"><span class="si">${ic(i)}</span><span class="st"><b>${x}</b><small>${d}</small></span>${ph?ic('chev'):''}</a>`).join('')}</nav>`;
+  if(ph&&!ui.setOpen)return `<div class="set slist">${nav}</div>`;
+  return `<div class="set ${ph?'sdetail':''}">${ph?'':nav}<div class="spane" id="spane">${ph?`<button class="sback" data-act="setback">${ic('chevr')}الإعدادات</button>`:''}${pane(tab)}</div></div>`;
 }
 function pane(k){
   const lab=keys=>`<div class="mgrid">${keys.map(k=>`<label>${esc(L_NAMES[k])}<input class="inp" data-lab="${k}" value="${esc(S.meta.labels?.[k]||'')}" placeholder="${esc(DEF_L[k])}"></label>`).join('')}</div><div class="btns"><button class="btn pri" data-sa="savelab">حفظ</button><button class="btn" data-sa="resetlab" data-v="${keys.join(',')}">المسميات الأصلية</button></div>`;
@@ -307,12 +310,12 @@ ${smp?`<h3>الأمثلة التوضيحية</h3><div class="btns"><button class
   return '';
 }
 export function bindSettings(el){
-  el.querySelector('nav').addEventListener('click',e=>{const a=e.target.closest('[data-set]');if(!a)return;e.preventDefault();ui.setTab=a.dataset.set;saveUi();UI.render()});
-  el.querySelector('#spane').addEventListener('change',e=>{
+  el.querySelector('nav')?.addEventListener('click',e=>{const a=e.target.closest('[data-set]');if(!a)return;e.preventDefault();ui.setTab=a.dataset.set;ui.setOpen=true;saveUi();UI.render();if(isPhone())scrollTo(0,0)});
+  el.querySelector('#spane')?.addEventListener('change',e=>{
     if(e.target.dataset.dash){const c=dashCfg();const k=e.target.dataset.dash;const h=new Set(c.hidden);e.target.checked?h.delete(k):h.add(k);putMeta({dash:{order:c.order,hidden:[...h]}});return}
     if(e.target.id==='defRem'){putMeta({defRem:e.target.checked});toast('حُفظ')}
   });
-  el.querySelector('#spane').addEventListener('click',async e=>{const a=e.target.closest('[data-sa]');if(!a)return;const k=a.dataset.sa,v=a.dataset.v;
+  el.querySelector('#spane')?.addEventListener('click',async e=>{const a=e.target.closest('[data-sa]');if(!a)return;const k=a.dataset.sa,v=a.dataset.v;
     if(k==='theme'){ui.theme=v;saveUi();document.documentElement.dataset.theme=v==='auto'?'':v;UI.render();return}
     if(k==='density'){ui.density=v;saveUi();document.documentElement.dataset.density=v;UI.render();return}
     if(k==='dup'||k==='ddown'){const c=dashCfg();const i=+v,j=k==='dup'?i-1:i+1;[c.order[i],c.order[j]]=[c.order[j],c.order[i]];putMeta({dash:c});UI.render();return}
@@ -362,7 +365,7 @@ export function projectDialog(p){
     if(!(num>0)){er.textContent='اكتب رقماً صحيحاً أكبر من صفر';return}
     const other=Object.values(S.p).find(x=>x.id!==p.id&&pnums()[x.id]===num);if(other){er.textContent='الرقم '+num+' مستخدم لمشروع «'+other.name+'»';return}
     const st=m.querySelector('#pStart').value,en=m.querySelector('#pEnd').value;if(st&&en&&en<st){er.textContent='تاريخ النهاية قبل البداية';return}
-    put('p',{...p,name:n,color:col,num,status:m.querySelector('#pStat').value,start:st,end:en,desc:m.querySelector('#pDesc').value.trim()});m.close();if(isNew)location.hash='p-'+p.id;else toast('حُفظ المشروع')};
+    put('p',{...p,name:n,color:col,num,status:m.querySelector('#pStat').value,start:st,end:en,desc:m.querySelector('#pDesc').value.trim()});m.close();if(isNew&&ui.view!=='settings')location.hash='p-'+p.id;else if(isNew)toast('أُضيف «'+n+'»',null,()=>{location.hash='p-'+p.id});else toast('حُفظ المشروع')};
   m.querySelector('[data-save]').onclick=save;nm.onkeydown=e=>{if(e.key==='Enter')save()};
   m.querySelector('[data-arc]')?.addEventListener('click',()=>{put('p',{...p,archived:!p.archived});m.close();toast(p.archived?'أُعيد المشروع':'أُرشف المشروع')});
   m.querySelector('[data-del]')?.addEventListener('click',()=>{m.close();
@@ -390,7 +393,7 @@ export function importDialog(){
     putMeta({started:true,people:pp,labels});m.close();UI.render();toast('استُورد '+ps.length+' مشروع و'+tasksN(ts.length)+(ns.length?' و'+ns.length+' ملاحظة':''));
   };
 }
-export function syncDialog(){ui.setTab='sync';saveUi();location.hash='settings';UI.render()}
+export function syncDialog(){ui.setTab='sync';ui.setOpen=true;ui.setKeep=true;saveUi();location.hash='settings';UI.render()}
 export function loginHtml(){
   return `<div class="welcome"><h2>مهامك ومشاريعك وعائلتك في مكان واحد</h2>
 <p>سجّل الدخول بحساب جوجل لتظهر مهامك وملاحظاتك على جوالك وكمبيوترك وتبقى متزامنة، حتى دون إنترنت.</p>

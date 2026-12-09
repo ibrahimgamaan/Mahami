@@ -119,7 +119,7 @@ export function render(){
   const showQa=!loading&&!empty&&!['review','settings','trash','archive'].includes(v)&&!v.startsWith('n-');
   $('#tools').hidden=!showQa&&!(info.tasks&&!empty);
   $('#qa').hidden=!showQa;$('#main').classList.toggle('noqa',!showQa);
-  if(v!==lastV){if(v==='notes')ui.qaMode='note';else if(lastV==='notes')ui.qaMode='task';lastV=v}
+  if(v!==lastV){ui.qaMode=v==='notes'?'note':'task';if(v==='settings'&&!ui.setKeep)ui.setOpen=false;ui.setKeep=false;lastV=v}
   renderQaMode();
   $('#filters').hidden=!(info.tasks&&!['trash','archive'].includes(v)&&!(v.startsWith('p-')&&(ui.ptab[v.slice(2)]||'tasks')!=='tasks'));
   if(!$('#filters').hidden)renderFilters(v);
@@ -160,7 +160,7 @@ function actionsHtml(v,info){
   if(info.board&&!(v.startsWith('p-')&&(ui.ptab[info.pid]||'tasks')!=='tasks')){const lay=ui.layout[v]||'list';a.push(`<div class="seg hide-m-x"><button data-act="layout" data-v="list" class="${lay==='list'?'on':''}" aria-label="قائمة" title="قائمة">${ic('list')}</button><button data-act="layout" data-v="board" class="${lay==='board'?'on':''}" aria-label="لوحة" title="لوحة">${ic('board')}</button></div>`)}
   if(info.tasks&&!['trash','archive','done'].includes(v))a.push(`<button class="icb ${UI.sel?'on':''}" data-act="selmode" aria-label="تحديد متعدد" title="تحديد متعدد">${ic('select')}</button>`);
   if(info.pid||['company','general','personal'].includes(v))a.push(`<button class="icb" data-act="editproj" aria-label="${info.pid?'تعديل المشروع':'تعديل الاسم'}" title="${info.pid?'تعديل المشروع':'تعديل الاسم'}">${ic('edit')}</button>`);
-  if(v==='home')a.push(`<button class="icb" data-act="dashcfg" aria-label="تخصيص نظرة عامة" title="تخصيص الأقسام">${ic('gear')}</button>`);
+  if(v==='home')a.push(`<button class="icb" data-act="dashcfg" aria-label="تخصيص نظرة عامة" title="تخصيص الأقسام">${ic('sliders')}</button>`);
   a.push(`<button class="icb" data-act="search" aria-label="بحث شامل" title="بحث شامل (Ctrl+K)">${ic('search')}</button>`);
   return a.join('');
 }
@@ -527,7 +527,7 @@ function rowMenu(btn){
 }
 function noteBusy(){return noteGuard()}
 document.addEventListener('click',e=>{
-  const set=e.target.closest('[data-set]');if(set){ui.setTab=set.dataset.set;saveUi()}
+  const set=e.target.closest('[data-set]');if(set){ui.setTab=set.dataset.set;ui.setOpen=true;saveUi()}
   const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
   const row=a.closest('[data-id]');const id=row?.dataset.id,pid=row?.dataset.pid||null;
   if(act==='toggle'){const t=S.t[id];const was=doneIn(t,pid);const before=clone(t);const c=setDone(id,pid,!was);if(!was)toast('أُنجزت «'+t.title+'»'+(c&&S.t[c]?'، والتالية '+dueLabel(S.t[c]).x:''),()=>{if(c)hardDrop('t',c);put('t',before)});return}
@@ -549,10 +549,11 @@ document.addEventListener('click',e=>{
   if(act==='import'){importDialog();return}
   if(act==='blank'){putMeta({started:true});render();projectDialog();return}
   if(act==='install'){if(installEvt){installEvt.prompt();installEvt.userChoice.finally(()=>{installEvt=null;$('#instBtn').hidden=true})}return}
+  if(act==='setback'){ui.setOpen=false;saveUi();render();scrollTo(0,0);return}
   if(act==='ftoggle'){ui.fOpen=!ui.fOpen;saveUi();render();return}
   if(act==='fclear'){Object.assign(F,{q:'',due:'all',pri:0,st:'all',per:'',pid:''});render();return}
   if(act==='savedf'){savedFilters(a);return}
-  if(act==='dashcfg'){ui.setTab='dash';saveUi();location.hash='settings';return}
+  if(act==='dashcfg'){ui.setTab='dash';ui.setOpen=true;ui.setKeep=true;saveUi();location.hash='settings';return}
   if(act==='opennote'){location.hash='n-'+a.dataset.id;return}
   if(act==='newnote'){const n=newNote({scope:a.dataset.scope||'company',pids:a.dataset.pid?[a.dataset.pid]:[],kind:a.dataset.kind||'note'});location.hash='n-'+n.id;return}
   if(act==='revwk'){const v=+a.dataset.v;ui.revOff=v===0?0:(ui.revOff||0)+v;revPick=null;saveUi();render();return}
