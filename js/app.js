@@ -765,7 +765,12 @@ let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{ren
 let installEvt=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;$('#instBtn').hidden=false});
 addEventListener('appinstalled',()=>{installEvt=null;$('#instBtn').hidden=true;toast('ثُبّت التطبيق على هذا الجهاز')});
-if('serviceWorker' in navigator&&!/[?&]nosw/.test(location.search))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker' in navigator&&!/[?&]nosw/.test(location.search)){
+  /* عند وصول نسخة جديدة من التطبيق يُعاد تحميل الصفحة مرة واحدة لتعمل الملفات الجديدة كلها معاً */
+  const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW||reloaded)return;reloaded=true;if(noteGuard())return;location.reload()});
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{}));
+}
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.open){location.hash='today';setTimeout(()=>openDetail(e.data.open),100)}});
 
 /* حذف نهائي تلقائي لما مضى عليه ٣٠ يوماً في المحذوفات */

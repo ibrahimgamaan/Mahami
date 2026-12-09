@@ -1,13 +1,13 @@
 /* مهامي: عامل الخدمة للعمل دون إنترنت والإشعارات */
-const CACHE='mahami-v4';
-const SHELL=['./','index.html','css/app.css?v=4','js/app.js','js/core.js','js/store.js','js/ui.js','js/pages.js','manifest.webmanifest','icon-192.png','icon-512.png'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
+const CACHE='mahami-v5';
+const SHELL=['./','index.html','css/app.css?v=5','js/app.js','js/core.js','js/store.js','js/ui.js','js/pages.js','manifest.webmanifest','icon-192.png','icon-512.png'];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
   const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);
   if(u.origin===location.origin){
-    /* الشبكة أولاً لتصل التحديثات بسرعة، ثم النسخة المحفوظة عند انقطاع الاتصال */
-    e.respondWith(Promise.race([fetch(r).then(res=>{if(res.ok){const c=res.clone();caches.open(CACHE).then(x=>x.put(r,c))}return res}),new Promise((_,rej)=>setTimeout(rej,4000))])
+    /* الشبكة أولاً مع التحقق من الخادم في كل مرة (لا نعتمد على ذاكرة المتصفح) لتصل التحديثات فوراً، ثم النسخة المحفوظة عند انقطاع الاتصال */
+    e.respondWith(Promise.race([fetch(r,{cache:'no-cache'}).then(res=>{if(res.ok){const c=res.clone();caches.open(CACHE).then(x=>x.put(r,c))}return res}),new Promise((_,rej)=>setTimeout(rej,4000))])
       .catch(()=>caches.match(r,{ignoreSearch:true}).then(m=>m||caches.match('index.html'))));
     return;
   }
