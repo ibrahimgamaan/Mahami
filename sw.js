@@ -1,6 +1,6 @@
 /* مهامي: عامل الخدمة للعمل دون إنترنت والإشعارات */
-const CACHE='mahami-v6';
-const SHELL=['./','index.html','css/app.css?v=6','js/app.js','js/core.js','js/store.js','js/ui.js','js/pages.js','manifest.webmanifest','icon-192.png','icon-512.png'];
+const CACHE='mahami-v7';
+const SHELL=['./','index.html','css/app.css?v=7','js/app.js','js/core.js','js/store.js','js/ui.js','js/pages.js','manifest.webmanifest','icon.svg','favicon-32.png','icon-192.png','icon-512.png','icon-maskable-192.png','icon-maskable-512.png','apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{

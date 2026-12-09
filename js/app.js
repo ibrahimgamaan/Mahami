@@ -109,8 +109,8 @@ export function render(){
   $('#app').classList.toggle('noside',!!ui.sideHidden&&!isPhone());
   renderSide();renderSync();
   if(store.mode==='signedout'){
-    $('#vTitle').textContent='مهامي';$('#vSub').innerHTML='';$('#tools').hidden=true;$('#tact').innerHTML='';$('#content').innerHTML=loginHtml();$('#bnav').innerHTML='';$('#side').hidden=true;$('#deskMenu').hidden=true;return}
-  $('#side').hidden=false;$('#deskMenu').hidden=isPhone();
+    $('#vTitle').textContent='مهامي';$('#vSub').innerHTML='';$('#tools').hidden=true;$('#tact').innerHTML='';$('#content').innerHTML=loginHtml();$('#bnav').innerHTML='';$('#side').hidden=true;$('#deskMenu').hidden=true;$('#top .mb').hidden=true;return}
+  $('#side').hidden=false;$('#deskMenu').hidden=isPhone();$('#top .mb').hidden=false;
   const empty=!S.meta.started&&!Object.keys(S.t).length&&!Object.keys(S.p).length&&!Object.keys(S.n).length;
   const loading=empty&&(!store.resolved||(store.mode==='db'&&!store.ready));
   $('#vTitle').textContent=info.title;
