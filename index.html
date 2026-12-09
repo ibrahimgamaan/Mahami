@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=2">
+<link rel="stylesheet" href="css/app.css?v=3">
 <script>try{const u=JSON.parse(localStorage.getItem('mt-ui')||'{}');if(u.theme&&u.theme!=='auto')document.documentElement.dataset.theme=u.theme;if(u.density)document.documentElement.dataset.density=u.density}catch(e){}</script>
 </head>
 <body>
@@ -68,6 +68,7 @@
 <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
 <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></symbol>
 <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
 <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/></symbol>
 <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></symbol>
 </svg>
@@ -90,6 +91,7 @@
     <button class="icb mb" data-act="menu" aria-label="القائمة" title="القائمة"><svg class="i"><use href="#i-menu"/></svg></button>
     <button class="icb" data-act="menu" id="deskMenu" aria-label="إظهار أو إخفاء القائمة" title="إظهار أو إخفاء القائمة"><svg class="i"><use href="#i-menu"/></svg></button>
     <div class="tt"><h1 id="vTitle">مهامي</h1><div class="sub" id="vSub"></div></div>
+    <button class="msync" id="msync" data-act="syncinfo" hidden><span class="sd" id="msDot"></span><span id="msTxt"></span></button>
     <div class="tact" id="tact"></div>
   </header>
   <div id="banner"></div>
@@ -101,6 +103,7 @@
       <div class="ac" id="ac" hidden></div>
     </form>
     <div class="qprev" id="qprev" aria-live="polite"></div>
+    <div id="vtabs"></div>
     <div class="filters" id="filters"></div>
   </div>
   <section class="content" id="content"></section>

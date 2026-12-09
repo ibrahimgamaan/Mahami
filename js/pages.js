@@ -15,7 +15,7 @@ function evItems(from,to){
     for(const d of occurrences(t,from,to))out.push({t,d,ghost:true});}
   return out.sort((a,b)=>(a.d+(a.t.time||'99')).localeCompare(b.d+(b.t.time||'99')));
 }
-const evColor=t=>t.scope==='some'&&pidsOf(t).length===1?S.p[pidsOf(t)[0]].color:t.scope==='family'?'var(--warn)':t.scope==='personal'?'var(--vio)':t.scope==='all'?'var(--vio)':'var(--navy)';
+const evColor=t=>t.scope==='some'&&pidsOf(t).length===1?S.p[pidsOf(t)[0]].color:t.scope==='family'?'var(--warn)':t.scope==='personal'?'var(--vio)':t.scope==='all'?'var(--vio)':'var(--ink2)';
 function evHtml(e,full){const t=e.t,dn=isClosed(t);return `<div class="ev ${e.ghost?'gh':''} ${dn?'dn2':''} ${!e.ghost&&isLate(t)?'late':''} ${t.type==='appt'?'appt':''}" style="--ec:${evColor(t)}" data-id="${esc(t.id)}" data-act="open" title="${esc(t.title)}">${t.time&&full!==false?esc(fTime(t.time))+' ':''}${esc(t.title)}${e.ghost?' ↻':''}</div>`}
 export function calendarHtml(){
   const mode=ui.calMode||'month';const T=today();let cd=ui.calDate||T;
@@ -24,10 +24,11 @@ export function calendarHtml(){
   if(mode==='month'){
     const d=parseD(cd);const first=ymd(new Date(d.getFullYear(),d.getMonth(),1));const start=weekStart(first);const last=ymd(new Date(d.getFullYear(),d.getMonth()+1,0));
     const end=addD(weekStart(last),6);const evs=evItems(start,end);const by={};for(const e of evs)(by[e.d]=by[e.d]||[]).push(e);
-    title=fMY.format(d);const max=isPhone()?2:3;
+    title=fMY.format(d);const ph=isPhone(),max=3;const sel=ui.calSel&&ui.calSel>=start&&ui.calSel<=end?ui.calSel:(T>=first&&T<=last?T:first);
     let cells='';for(let x=start;x<=end;x=addD(x,1)){const es=by[x]||[];const out=parseD(x).getMonth()!==d.getMonth();
-      cells+=`<div class="day ${out?'out':''} ${x===T?'tod':''}" data-act="calday" data-v="${x}" role="button" aria-label="${esc(fFull.format(parseD(x)))}، ${es.length} عنصر"><span class="dn">${parseD(x).getDate()}</span>${es.slice(0,max).map(e=>evHtml(e,!isPhone())).join('')}${es.length>max?`<span class="more-ev">+${es.length-max}</span>`:''}</div>`}
-    body=`<div class="month">${[6,0,1,2,3,4,5].map(i=>`<div class="wd">${esc(fWs.format(new Date(2024,0,7+i)))}</div>`).join('')}${cells}</div>`;
+      cells+=`<div class="day ${out?'out':''} ${x===T?'tod':''} ${ph&&x===sel?'sel':''}" data-act="calday" data-v="${x}" role="button" aria-label="${esc(fFull.format(parseD(x)))}، ${es.length} عنصر"><span class="dn">${parseD(x).getDate()}</span>${ph?(es.length?`<span class="dots">${es.slice(0,4).map(e=>`<i style="--ec:${evColor(e.t)}" class="${e.ghost?'gh':''}"></i>`).join('')}</span>`:''):es.slice(0,max).map(e=>evHtml(e,true)).join('')+(es.length>max?`<span class="more-ev">+${es.length-max}</span>`:'')}</div>`}
+    body=`<div class="month ${ph?'mdots':''}">${[6,0,1,2,3,4,5].map(i=>`<div class="wd">${esc(fWs.format(new Date(2024,0,7+i)))}</div>`).join('')}${cells}</div>`;
+    if(ph){const es=by[sel]||[];body+=`<div class="dayh ${sel===T?'tod':''}" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${sel===T?'اليوم · ':''}${esc(fFull.format(parseD(sel)))}</span><button class="btn sm" data-act="caladd" data-v="${sel}">${ic('plus')}إضافة</button></div>${es.length?`<div class="list" data-nodrag="1">${es.map(e=>e.ghost?`<div class="row" style="opacity:.6"><span class="chk">${ic('rep')}</span><div class="rbody" data-act="open" data-id="${esc(e.t.id)}"><div class="rt">${esc(e.t.title)}</div><div class="meta"><span class="chip">تكرار متوقع ${e.t.time?'· '+esc(fTime(e.t.time)):''}</span></div></div></div>`:rowHtml(e.t,null,{nodrag:1})).join('')}</div>`:'<div class="empty" style="padding:14px">لا شيء في هذا اليوم.</div>'}`}
   }else if(mode==='week'){
     const ws=weekStart(cd);const we=addD(ws,6);const evs=evItems(ws,we);title=fDM.format(parseD(ws))+' – '+fDM.format(parseD(we));
     body=`<div class="week">${[0,1,2,3,4,5,6].map(i=>{const x=addD(ws,i);const es=evs.filter(e=>e.d===x);return `<div class="wcol ${x===T?'tod':''}"><h4><span>${esc(fW.format(parseD(x)))}</span><span>${parseD(x).getDate()}</span></h4><div class="evs">${es.map(e=>evHtml(e)).join('')}</div><button class="addd" data-act="caladd" data-v="${x}">+ إضافة</button></div>`}).join('')}</div>`;
@@ -49,7 +50,7 @@ ${mode!=='agenda'?`<button class="icb" data-act="calnav" data-v="-1" aria-label=
 }
 function calNav(v){
   const mode=ui.calMode||'month';let cd=ui.calDate||today();
-  if(v===0)cd=today();else if(mode==='month')cd=addM(cd,v);else if(mode==='week')cd=addD(cd,7*v);else cd=addD(cd,v);
+  if(v===0){cd=today();ui.calSel=cd}else if(mode==='month')cd=addM(cd,v);else if(mode==='week')cd=addD(cd,7*v);else cd=addD(cd,v);
   ui.calDate=cd;saveUi();UI.render();
 }
 function addOnDate(d){
@@ -75,7 +76,7 @@ export function notesHtml(){
   return `<div class="filters" style="margin-top:8px"><label class="search"><svg class="i"><use href="#i-search"/></svg><input id="nq" type="search" placeholder="بحث في الملاحظات" value="${esc(nFilter.q)}"></label>
 <select class="fsel ${nFilter.scope?'on':''}" id="nscope">${o('','كل الملاحظات')}${o('company',L('company'))}${o('personal',L('personal'))}${o('family',L('family'))}${projects().map(p=>o('p:'+p.id,p.name)).join('')}</select>
 ${tags.length?`<select class="fsel ${nFilter.tag?'on':''}" id="ntag"><option value="">كل الوسوم</option>${tags.map(t=>`<option ${nFilter.tag===t?'selected':''}>${esc(t)}</option>`).join('')}</select>`:''}
-<button class="btn sm" data-act="newnote">${ic('plus')}ملاحظة</button><button class="btn sm" data-act="newnote" data-kind="list">${ic('cl')}قائمة</button>
+<button class="btn sm" data-act="newnote" data-kind="list">${ic('cl')}قائمة تحقق جديدة</button>
 ${allNotes().some(n=>n.archived&&!n.deleted)?`<button class="btn sm ghost-b" data-act="narchived">${ic('archive')}المؤرشفة</button>`:''}</div>
 ${pinned.length?`<div class="sec"><h2>${ic('pin')}المثبتة</h2></div><div class="notes-g">${pinned.map(noteCard).join('')}</div>`:''}
 ${rest.length?`${pinned.length?'<div class="sec"><h2>الأخرى</h2></div>':''}<div class="notes-g">${rest.map(noteCard).join('')}</div>`:pinned.length?'':`<div class="empty">${ic('note')}${nFilter.q||nFilter.scope||nFilter.tag?'لا نتائج.':'لا ملاحظات بعد. بدّل الشريط إلى «ملاحظة» أو اضغط زر الإضافة.'}</div>`}`;
@@ -173,7 +174,7 @@ export function familyHtml(){
   const tab=ui.famTab||'tasks';const T=today();
   const tabs=[['tasks','المهام'],['lists','قوائم التسوق'],['notes','الملاحظات'],['members','الأعضاء والمشاركة']];
   const head=`<nav class="tabs">${tabs.map(([k,x])=>`<button data-act="famtab" data-v="${k}" class="${tab===k?'on':''}">${x}</button>`).join('')}</nav>`;
-  const shared=store.fam?`<div class="banner info" style="margin:10px 0 0">${ic('users')}<span>مساحة مشتركة: ${esc(store.fam.name)} · ${(store.fam.members||[]).length} عضو</span></div>`:'';
+  const shared=store.fam?`<div class="banner info" style="margin:10px 0 0">${ic('users')}<span>مساحة مشتركة: ${esc(store.fam.name)} · ${(store.fam.members||[]).length} عضو</span></div>`:tab!=='members'&&store.mode==='db'?`<div class="banner info" style="margin:10px 0 0">${ic('users')}<span>هذه المساحة خاصة بك الآن. شاركها مع أفراد العائلة ليروا المهام والقوائم.</span><button class="btn sm" data-act="famtab" data-v="members">مشاركة</button></div>`:'';
   if(tab==='tasks'){
     const O=allTasks().filter(t=>live(t)&&t.scope==='family');const open=O.filter(t=>!isClosed(t));
     const g=[['متأخرة',open.filter(t=>t.due&&t.due<T),1],['اليوم',open.filter(t=>t.due===T)],['القادمة',open.filter(t=>t.due&&t.due>T).sort((a,b)=>a.due.localeCompare(b.due))],['بلا موعد',sortT(open.filter(t=>!t.due))]];
@@ -432,7 +433,7 @@ document.addEventListener('click',e=>{
   const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
   if(act==='calmode'){ui.calMode=a.dataset.v;saveUi();UI.render();return}
   if(act==='calnav'){calNav(+a.dataset.v);return}
-  if(act==='calday'){if(e.target.closest('.ev'))return;if(isPhone()||ui.calMode==='month'){ui.calMode='day';ui.calDate=a.dataset.v;saveUi();UI.render()}return}
+  if(act==='calday'){if(e.target.closest('.ev'))return;if(isPhone()&&(ui.calMode||'month')==='month'){if(ui.calSel===a.dataset.v){ui.calMode='day';ui.calDate=a.dataset.v}else ui.calSel=a.dataset.v;saveUi();UI.render();return}if(ui.calMode==='month'){ui.calMode='day';ui.calDate=a.dataset.v;saveUi();UI.render()}return}
   if(act==='caladd'){addOnDate(a.dataset.v);return}
   if(act==='famtab'){ui.famTab=a.dataset.v;saveUi();UI.render();return}
   if(act==='famcreate'){const n=$('#famName')?.value.trim()||'العائلة';createFamily(n).then(()=>toast('أُنشئت المساحة المشتركة، وتنتقل مهام العائلة إليها')).catch(x=>{toast(x.code==='permission-denied'?'تحتاج نشر قواعد الحماية المحدثة أولاً':'تعذر الإنشاء: '+(x.code||''));store.spacesErr=x.code;UI.render()});return}
