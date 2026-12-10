@@ -3,7 +3,7 @@ import {$,$$,esc,ic,nid,clone,S,ui,F,L,DEF_L,L_NAMES,saveUi,today,addD,addM,diff
   projects,pname,pnums,people,person,allTasks,live,pidsOf,isMulti,isDone,isClosed,isOpen,doneIn,inProject,isLate,pri,PRI,
   put,hardDrop,putMeta,edit,addLog,addPerson,newTask,REP,repText,occurrences,scopeText,scopeChip,dueLabel,parseQuick,norm,nd,
   newNote,editN,allNotes,liveN,noteText,PSTAT,COLORS,openTasks,normTask,ST_KEYS} from './core.js';
-import {store,login,logout,createFamily,inviteFamily,uninvite,leaveFamily,removeMember,wipeAll} from './store.js';
+import {store,updateFamName,login,logout,createFamily,inviteFamily,uninvite,leaveFamily,removeMember,wipeAll} from './store.js';
 import {UI,toast,modal,confirmBox,promptBox,popMenu,rowHtml,sanitize,isPhone} from './ui.js';
 import {noteCard,DASH,dashCfg,sortT} from './app.js';
 
@@ -149,7 +149,7 @@ export function bindNoteEditor(el,id){
   const ln=el.querySelector('#lNew');
   if(ln){ln.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const v=ln.value.trim();if(!v)return;editN(id,x=>x.items=[...(x.items||[]),{id:nid(),t:v,d:false}]);ln.value='';setTimeout(()=>$('#lNew')?.focus(),0)});
     el.querySelector('#lItems').addEventListener('change',e=>{const r=e.target.closest('[data-li]');if(!r)return;const iid=r.dataset.li;
-      if(e.target.dataset.act==='lcheck'){const who=(store.user?.displayName||'').split(' ')[0];editN(id,x=>x.items=x.items.map(i=>i.id===iid?{...i,d:e.target.checked,by:e.target.checked?who:''}:i))}
+      if(e.target.dataset.act==='lcheck'){const who=(S.meta?.nick||'').trim()||(store.user?.displayName||'').split(' ')[0];editN(id,x=>x.items=x.items.map(i=>i.id===iid?{...i,d:e.target.checked,by:e.target.checked?who:''}:i))}
       else if(e.target.classList.contains('ltxt')){const v=e.target.value.trim();editN(id,x=>x.items=v?x.items.map(i=>i.id===iid?{...i,t:v}:i):x.items.filter(i=>i.id!==iid))}});}
 }
 export function noteToTasks(id){
@@ -260,7 +260,7 @@ function checkReminders(){
 export function startReminders(){setInterval(checkReminders,30000);setTimeout(checkReminders,4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminders()})}
 
 /* =================== الإعدادات =================== */
-const SET=[['look','المظهر','palette','السمة الفاتحة أو الداكنة وكثافة القوائم'],['dash','نظرة عامة','grid','الأقسام الظاهرة في الرئيسية وترتيبها'],['labels','المسميات','edit','غيّر أسماء الأقسام حسب طريقتك'],['status','الحالات والأولويات','flag','أسماء الحالات ومستويات الأولوية'],['people','الأشخاص','users','المسؤولون ومن تنتظرهم'],['projects','المشاريع','folder','إضافة المشاريع وتعديلها وأرشفتها'],['notify','الإشعارات','bell','التذكيرات وإذن الإشعارات'],['sync','المزامنة','sync','حالة الاتصال والحفظ على الحساب'],['privacy','الحساب والخصوصية','shield','تسجيل الخروج وحذف البيانات'],['backup','النسخ والتصدير','save','تصدير واستيراد ونسخ احتياطي'],['help','الاختصارات والمساعدة','key','اختصارات لوحة المفاتيح ونصائح']];
+const SET=[['look','المظهر','palette','السمة الفاتحة أو الداكنة وكثافة القوائم'],['dash','نظرة عامة','grid','الأقسام الظاهرة في الرئيسية وترتيبها'],['labels','المسميات','edit','غيّر أسماء الأقسام حسب طريقتك'],['status','الحالات والأولويات','flag','أسماء الحالات ومستويات الأولوية'],['people','الأشخاص','users','المسؤولون ومن تنتظرهم'],['projects','المشاريع','folder','إضافة المشاريع وتعديلها وأرشفتها'],['notify','الإشعارات','bell','التذكيرات وإذن الإشعارات'],['sync','المزامنة','sync','حالة الاتصال والحفظ على الحساب'],['privacy','الحساب والخصوصية','shield','اسمك الظاهر وتسجيل الخروج وحذف البيانات'],['backup','النسخ والتصدير','save','تصدير واستيراد ونسخ احتياطي'],['help','الاختصارات والمساعدة','key','اختصارات لوحة المفاتيح ونصائح']];
 export function settingsHtml(){
   const tab=ui.setTab&&SET.some(s=>s[0]===ui.setTab)?ui.setTab:'look';
   const ph=isPhone(),open=!ph||ui.setOpen;const cur=SET.find(s=>s[0]===tab);
@@ -297,6 +297,7 @@ ${perm==='granted'?`<div class="btns"><button class="btn" data-sa="ntest">إرس
 <h3>كيف تعمل؟</h3><p class="note" style="margin:0">كل تعديل يُحفظ فوراً على الجهاز ثم يُرسل لحسابك. بلا إنترنت يعمل التطبيق كاملاً، وتُرسل التعديلات بترتيبها عند عودة الاتصال. إذا عدّلت المهمة نفسها من جهازين يُحفظ آخر تعديل لكل خانة، فلا يضيع تعديل العنوان إن غيّرت التاريخ من الجهاز الآخر.</p>
 <div class="btns"><button class="btn" data-sa="reload">${ic('sync')}إعادة تحميل التطبيق</button></div>`}
   if(k==='privacy')return `<h2>الحساب والخصوصية</h2><p>مسجل الدخول باسم <b>${esc(store.user?.displayName||'')}</b> <span style="direction:ltr;display:inline-block">${esc(store.user?.email||'')}</span>.</p>
+<label><span class="lb">الاسم الظاهر في التطبيق</span><div class="mrow"><input class="inp" id="nickIn" value="${esc(S.meta.nick||'')}" placeholder="${esc((store.user?.displayName||'').split(' ')[0])}" maxlength="40"><button class="btn pri" data-sa="nick">حفظ</button></div></label><p class="note" style="margin:0">يظهر في الترحيب وفي قوائم التحقق ولأعضاء مساحة العائلة. اتركه فارغاً لاستخدام اسم حساب جوجل.</p>
 <p class="note" style="margin:0">بياناتك محفوظة في قاعدة بيانات Firestore الخاصة بمشروعك، ولا يستطيع أي حساب آخر قراءتها. مساحة العائلة المشتركة يراها أعضاؤها فقط.</p>
 <div class="btns"><button class="btn" data-sa="logout">تسجيل الخروج</button></div>
 <h3 style="color:var(--bad)">حذف كل البيانات</h3><p class="note" style="margin:0">يحذف كل المشاريع والمهام والملاحظات من حسابك نهائياً. صدّر نسخة احتياطية أولاً.</p><div class="btns"><button class="btn del" data-sa="wipe">${ic('trash')}حذف كل بياناتي</button></div>`;
@@ -330,6 +331,7 @@ export function bindSettings(el){
     if(k==='nperm'){try{const r=await Notification.requestPermission();if(r==='granted'){toast('فُعّلت الإشعارات');notify('مهامي','ستصلك التذكيرات هنا','test')}}catch(x){}UI.render();return}
     if(k==='ntest'){const ok=await notify('مهامي: إشعار تجريبي','التذكيرات تعمل على هذا الجهاز','test');toast(ok?'أُرسل الإشعار':'تعذر الإرسال');return}
     if(k==='reload'){location.reload();return}
+    if(k==='nick'){const v=($('#nickIn')?.value||'').trim().slice(0,40);putMeta({nick:v});if(store.fam&&store.user)updateFamName();UI.render();toast(v?'حُفظ الاسم':'سيُستخدم اسم حساب جوجل');return}
     if(k==='logout'){confirmBox('تسجيل الخروج؟','تبقى بياناتك محفوظة في حسابك، وتظهر عند الدخول مرة أخرى.','خروج',()=>logout());return}
     if(k==='wipe'){const m=modal({title:'حذف كل البيانات',body:`<p style="margin:0">اكتب <b>احذف</b> للتأكيد. لا يمكن التراجع.</p><input class="inp" id="wipeIn">`,foot:`<button class="btn del" data-y>حذف نهائي</button><button class="btn" data-n>إلغاء</button>`});
       m.querySelector('[data-n]').onclick=()=>m.close();m.querySelector('[data-y]').onclick=async()=>{if(m.querySelector('#wipeIn').value.trim()!=='احذف'){toast('اكتب كلمة احذف');return}m.close();try{await wipeAll();toast('حُذفت كل البيانات');location.hash='home';UI.render()}catch(x){toast('تعذر الحذف: '+(x.code||''))}};return}

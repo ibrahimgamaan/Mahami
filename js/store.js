@@ -129,7 +129,8 @@ export function login(){
 export const logout=()=>signOut(auth);
 
 /* ---------- مساحة العائلة المشتركة ---------- */
-const me=()=>({uid:store.user.uid,email:(store.user.email||'').toLowerCase(),name:store.user.displayName||store.user.email||''});
+export const myName=()=>(S.meta?.nick||'').trim()||store.user?.displayName||store.user?.email||'';
+const me=()=>({uid:store.user.uid,email:(store.user.email||'').toLowerCase(),name:myName()});
 export async function createFamily(name){
   const m=me();const id=nid();
   await setDoc(doc(fdb,'spaces',id),{name:name||'العائلة',owner:m.uid,members:[m.uid],emails:[m.email],names:{[m.uid]:m.name},createdAt:Date.now()});
@@ -138,6 +139,7 @@ export const inviteFamily=email=>updateDoc(doc(fdb,'spaces',store.fam.id),{email
 export const uninvite=email=>updateDoc(doc(fdb,'spaces',store.fam.id),{emails:arrayRemove(email)});
 export function joinFamily(sid){const m=me();return updateDoc(doc(fdb,'spaces',sid),{members:arrayUnion(m.uid),['names.'+m.uid]:m.name})}
 export function leaveFamily(){const m=me();return updateDoc(doc(fdb,'spaces',store.fam.id),{members:arrayRemove(m.uid),emails:arrayRemove(m.email)})}
+export function updateFamName(){if(!store.fam||!store.user)return;const m=me();updateDoc(doc(fdb,'spaces',store.fam.id),{['names.'+m.uid]:m.name}).catch(()=>{})}
 export function removeMember(uid,email){return updateDoc(doc(fdb,'spaces',store.fam.id),{members:arrayRemove(uid),emails:arrayRemove(email)})}
 
 /* ---------- حذف كل البيانات ---------- */

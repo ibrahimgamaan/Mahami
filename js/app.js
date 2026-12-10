@@ -223,7 +223,7 @@ function homeHtml(){
   const T=today(),O=openTasks(),c=counts();
   const wk=Date.now()-7*864e5;const doneW=allTasks().filter(t=>live(t)&&isDone(t)&&(t.doneAt||0)>=wk).length;
   const h=new Date().getHours();const hi=h<12?'صباح الخير':h<18?'مساء الخير':'مساء النور';
-  const nm=(store.user?.displayName||'').split(' ')[0];
+  const nm=(S.meta?.nick||'').trim()||(store.user?.displayName||'').split(' ')[0];
   const list=(ts,max=6,o={})=>ts.length?`<div>${ts.slice(0,max).map(t=>rowHtml(t,null,{nodrag:1,...o})).join('')}</div>${ts.length>max?`<div class="empty" style="padding:8px 14px">و${tasksN(ts.length-max)} أخرى</div>`:''}`:`<div class="empty">${o.e||'لا شيء هنا.'}</div>`;
   const byDue=a=>a.sort((x,y)=>(x.due+(x.time||'99')).localeCompare(y.due+(y.time||'99')));
   const P={
