@@ -13,9 +13,11 @@ await p.evaluate(async()=>{const fs=await import('https://www.gstatic.com/fireba
   await T('a',{pri:3});await T('b',{pri:2});await T('c',{pri:1});await T('d',{pri:0});await T('e',{scope:'some',pids:['old1'],appr:[{id:'pp1',ok:false}],rep:'weekly',due:'2026-12-01'});
   await fs.setDoc(fs.doc(db,base,'meta'),{started:true,labels:{company:'الإدارة'},people:[{id:'pp1',name:'المدير المالي'}]});});
 await p.reload();await p.waitForTimeout(3000);
-const S=await p.evaluate(()=>{const t=window.__emu.S.t;return{a:t.a.pri,b:t.b.pri,c:t.c.pri,d:t.d.pri,e:t.e,label:document.querySelector('#nav').innerText.includes('الإدارة'),pn:document.querySelector('#plist').innerText}});
+const S=await p.evaluate(()=>{const t=window.__emu.S.t;return{a:t.a.pri,b:t.b.pri,c:t.c.pri,d:t.d.pri,e:t.e,label:window.__emu.S.meta.labels?.company==='الإدارة',pn:document.querySelector('#plist').innerText}});
 ok('old priorities mapped (عاجلة→4, عالية→3, عادية→بدون, منخفضة→1)',S.a===4&&S.b===3&&S.c===0&&S.d===1,JSON.stringify([S.a,S.b,S.c,S.d]));
-ok('old custom label kept',S.label);ok('old project number kept',/7/.test(S.pn),S.pn.replace(/\n/g,' '));
+ok('old custom label kept',S.label);
+await p.evaluate(()=>{location.hash='company'});await p.waitForTimeout(500);
+ok('custom label shown in task tabs and title',await p.evaluate(()=>document.querySelector('#vtabs .gtabs').innerText.includes('الإدارة')&&document.querySelector('#vtabs .gtabs .on').innerText.includes('الإدارة')));ok('old project number kept',/7/.test(S.pn),S.pn.replace(/\n/g,' '));
 ok('old approvals/recurrence kept',S.e.appr.length===1&&S.e.rep==='weekly');
 await p.evaluate(async()=>{const C=await import('/js/core.js');C.edit('c',x=>x.title='معدلة');C.edit('b',x=>x.pri=2)});await p.waitForTimeout(1500);
 const srv=await p.evaluate(async()=>{const fs=await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js');const app=(await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js')).getApp();const d=await fs.getDocFromServer(fs.doc(fs.getFirestore(app),'users/'+window.__emu.store.user.uid+'/items','t_c'));const e=await fs.getDocFromServer(fs.doc(fs.getFirestore(app),'users/'+window.__emu.store.user.uid+'/items','t_b'));return {...d.data(),b:e.data()}});
