@@ -1,5 +1,6 @@
 /* مهامي: الشاشات الرئيسية والتفاعل */
 import * as C from './core.js';
+import {sortT,DASH,dashCfg,noteCard} from './shared.js';
 import {$,$$,esc,ic,nid,clone,S,ui,F,IO,L,DEF_L,saveUi,today,addD,addM,diffD,parseD,ymd,fW,fDM,fDMs,fFull,fTime,ago,tasksN,weekStart,
   projects,pname,pnums,people,person,allTasks,live,pidsOf,isMulti,isEach,isWork,isDone,isClosed,isOpen,doneIn,statusIn,inProject,isLate,pri,PRI,PRI_C,
   put,hardDrop,putMeta,edit,addLog,addPerson,setDone,setStatus,newTask,softDelete,restore,spawnNext,REP,repText,nextDue,TPL,pick,ST_KEYS,BOARD_ST,
@@ -40,13 +41,6 @@ function match(t,pid){
   return true;
 }
 const fActive=()=>!!(F.q||F.due!=='all'||F.pri||F.st!=='all'||F.per||F.pid);
-function sortT(a){
-  const by=ui.sort;return a.sort((x,y)=>{
-    if(by==='due'){const dx=x.due?x.due+(x.time||'99'):'9',dy=y.due?y.due+(y.time||'99'):'9';if(dx!==dy)return dx<dy?-1:1}
-    if(by==='pri'&&pri(y)!==pri(x))return pri(y)-pri(x);
-    if(by==='new')return(y.createdAt||0)-(x.createdAt||0);
-    return(x.order||0)-(y.order||0)});
-}
 function counts(){
   const T=today();let late=0,tod=0,wait=0,open=0,hi=0;
   for(const t of openTasks()){if(t.scope==='family')continue;open++;if(t.due&&t.due<T)late++;else if(t.due===T)tod++;if(t.status==='waiting')wait++;if(pri(t)>=3)hi++}
@@ -201,16 +195,17 @@ ${ppl.length?`<select class="fsel ${F.per?'on':''}" id="fper" aria-label="الش
 function emptyMsg(v){
   return{today:'لا شيء متأخر أو مستحق اليوم. يوم هادئ.',planned:'لا توجد مهام لها موعد.',done:'لا توجد مهام منجزة بعد.',all:'لا توجد مهام مفتوحة.',archive:'الأرشيف فارغ.',trash:'سلة المحذوفات فارغة.'}[v]||'لا توجد مهام هنا.';
 }
-const PAGE=100,moreRows={};
+/* حد الصفوف المعروضة أولاً في الشاشة كلها (موزعة على الأقسام)، والباقي عند الطلب */
+const PAGE=100,BUDGET=150,moreRows={};
 function listHtml(v){
-  const {secs,done,doneH,pid}=sectionsFor(v);let h='',total=0;
+  const {secs,done,doneH,pid}=sectionsFor(v);let h='',total=0,budget=BUDGET;
   const hideEmpty=['today','all','planned','done','general'].includes(v)||v.startsWith('p-');
   for(const s of secs){
     let ts=s.ts.filter(t=>match(t,pid||s.pid));if(!ts.length&&(hideEmpty&&!(s.k==='own'&&!secs.slice(1).some(x=>x.ts.length))))continue;
     if(!s.keep)ts=sortT(ts);total+=ts.length;
     const nod=s.nodrag||ui.sort!=='manual'||v==='trash'||v==='archive';
     /* عرض تدريجي: أول ١٠٠ صف في كل قسم، والباقي بزر «عرض المزيد» حتى لا يبطؤ الجوال مع آلاف المهام */
-    const mk=v+'|'+s.k,lim=moreRows[mk]||PAGE,shown=ts.length>lim?ts.slice(0,lim):ts;
+    const mk=v+'|'+s.k,lim=moreRows[mk]||(budget>0?Math.min(PAGE,Math.max(budget,10)):5),shown=ts.length>lim?ts.slice(0,lim):ts;budget-=shown.length;
     h+=`<div class="sec"><h2 class="${s.hot?'hot':''}">${s.dot?`<span class="dot" style="background:${esc(s.dot)}"></span>`:''}${esc(s.h)} <span class="c">${ts.length}</span></h2>${ts.length?`<div class="list" data-drop="${esc(s.k)}"${nod||shown!==ts?' data-nodrag="1"':''}>${shown.map(t=>rowHtml(t,pid||s.pid,{nodrag:nod||shown!==ts})).join('')}</div>${shown!==ts?`<button class="morebtn" data-act="morerows" data-v="${esc(mk)}">${ic('chev')}عرض ${Math.min(PAGE*2,ts.length-lim)} أخرى من ${ts.length-lim} متبقية</button>`:''}`:`<div class="list"><div class="empty">لا توجد مهام هنا. أضف من الشريط${isPhone()?' بالأسفل':' بالأعلى'}.</div></div>`}</div>`;
   }
   if(!total&&(hideEmpty||v==='trash'||v==='archive'))h=`<div class="empty">${ic(v==='trash'?'trash':v==='done'?'check':v==='archive'?'archive':'sun')}${fActive()?'لا توجد نتائج مطابقة للفلاتر.':emptyMsg(v)}</div>`;
@@ -234,8 +229,6 @@ function boardHtml(v,pid){
 }
 
 /* ---------- نظرة عامة ---------- */
-export const DASH=[['late','المتأخرة'],['today','مهام اليوم'],['wait','بانتظار الآخرين'],['appt','مواعيد قريبة'],['projects','المشاريع النشطة'],['high','أولوية عالية'],['next','القادمة'],['family','العائلة'],['notes','آخر الملاحظات']];
-export const dashCfg=()=>{const c=S.meta.dash||{};const order=(c.order||[]).filter(k=>DASH.some(d=>d[0]===k));for(const[k]of DASH)if(!order.includes(k))order.push(k);return{order,hidden:c.hidden||[]}};
 function homeHtml(){
   const T=today(),O=openTasks(),c=counts();
   const apptN=O.filter(t=>t.due&&t.due>=T&&t.due<=addD(T,7)&&(t.type==='appt'||t.time)).length;
@@ -258,7 +251,7 @@ function homeHtml(){
       const st=all.filter(p=>!['done','hold'].includes(p.status||'active')).map(p=>{const A=allTasks().filter(t=>live(t)&&inProject(t,p.id)&&t.status!=='cancelled');const d=A.filter(t=>doneIn(t,p.id)).length;const l=A.filter(t=>!doneIn(t,p.id)&&t.due&&t.due<T).length;return{p,n:A.length,d,l,left:A.length-d}}).sort((a,b)=>b.l-a.l||b.left-a.left);
       const other=all.length-st.length;
       return{h:'المشاريع النشطة',i:'folder',to:'all',hot:st.some(x=>x.l),b:st.length?`<div class="prj">${st.slice(0,8).map(({p,n,d,l,left})=>
-      `<a href="#p-${esc(p.id)}" aria-label="${esc(p.name)}: ${left} متبقية${l?'، '+l+' متأخرة':''}"><span class="dot" style="background:${esc(p.color)}"></span><span>${esc(p.name)} <small>#${nums[p.id]}</small></span><small>${l?`<b style="color:var(--bad)">${l} متأخرة</b> · `:''}${left} متبقية${n?' · '+Math.round(d/n*100)+'٪':''}</small><div class="bar"><i style="width:${n?d/n*100:0}%"></i></div></a>`).join('')}</div>${st.length>8||other?`<div class="empty" style="padding:8px 14px">${st.length>8?'و'+(st.length-8)+' مشروع آخر. ':''}${other?other+' مشروع متوقف أو مكتمل.':''}</div>`:''}`:all.length?'<div class="empty">لا مشاريع نشطة الآن.</div>':`<div class="empty">لا مشاريع بعد. <button class="btn sm" data-act="newproj">مشروع جديد</button></div>`}},
+      `<a href="#p-${esc(p.id)}"><span class="dot" style="background:${esc(p.color)}"></span><span>${esc(p.name)} <small>#${nums[p.id]}</small></span><small>${l?`<b style="color:var(--bad)">${l} متأخرة</b> · `:''}${left} متبقية${n?' · '+Math.round(d/n*100)+'٪':''}</small><div class="bar"><i style="width:${n?d/n*100:0}%"></i></div></a>`).join('')}</div>${st.length>8||other?`<div class="empty" style="padding:8px 14px">${st.length>8?'و'+(st.length-8)+' مشروع آخر. ':''}${other?other+' مشروع متوقف أو مكتمل.':''}</div>`:''}`:all.length?'<div class="empty">لا مشاريع نشطة الآن.</div>':`<div class="empty">لا مشاريع بعد. <button class="btn sm" data-act="newproj">مشروع جديد</button></div>`}},
     notes:()=>{const ns=allNotes().filter(liveN).sort((a,b)=>(b.pinned-a.pinned)||(b.updatedAt||0)-(a.updatedAt||0)).slice(0,4);return{h:'آخر الملاحظات',i:'note',to:'notes',b:ns.length?`<div class="mini-n">${ns.map(n=>`<button data-act="opennote" data-id="${esc(n.id)}"><b>${n.pinned?'📌 ':''}${esc(n.title||'بلا عنوان')}</b><span>${esc(noteText({html:n.html,items:n.items}).trim().slice(0,120)||'—')}</span></button>`).join('')}</div>`:`<div class="empty">لا ملاحظات بعد. بدّل الشريط إلى «ملاحظة» لتسجيل فكرة.</div>`}}
   };
   const cfg=dashCfg();
@@ -295,11 +288,6 @@ ${late.length?`<div class="sec"><h2 class="hot">المتأخرة <span class="c"
     return head+(ap.length?`<div class="sec"><div class="list" data-nodrag="1">${ap.map(t=>rowHtml(t,pid,{nodrag:1})).join('')}</div></div>`:`<div class="empty">${ic('cal')}لا مواعيد. المهمة التي لها وقت أو نوعها «موعد» تظهر هنا.</div>`)}
   const acts=[];for(const t of A)for(const l of t.log||[])acts.push({...l,t});acts.sort((a,b)=>b.at-a.at);
   return head+`<div class="card-b" style="margin-top:12px"><ul class="log">${acts.slice(0,80).map(a=>`<li><span>${esc(a.x)}: <b>${esc(a.t.title)}</b></span><time>${ago(a.at)}</time></li>`).join('')||'<li>لا يوجد نشاط بعد.</li>'}</ul></div>`;
-}
-export function noteCard(n){
-  const txt=n.kind==='list'?(n.items||[]).slice(0,6).map(i=>(i.d?'☑ ':'☐ ')+i.t).join('\n'):noteText({html:n.html}).trim().slice(0,260);
-  const sc=n.scope==='some'?(n.pids||[]).map(pname).filter(Boolean).join('، '):n.scope==='family'?L('family'):n.scope==='personal'?L('personal'):L('company');
-  return `<button class="ncard" data-act="opennote" data-id="${esc(n.id)}"><b>${n.pinned?ic('pin'):''}${n.kind==='list'?ic('cart'):''}${esc(n.title||'بلا عنوان')}</b><p>${esc(txt)}</p><div class="meta"><span class="chip">${esc(sc)}</span>${(n.tags||[]).slice(0,3).map(t=>`<span class="tagc">${esc(t)}</span>`).join('')}<span class="chip">${ago(n.updatedAt||n.createdAt)}</span></div></button>`;
 }
 
 /* ---------- المراجعة الأسبوعية ---------- */
@@ -701,7 +689,7 @@ function savedFilters(btn){
 /* ---------- الإضافة السريعة ---------- */
 const qIn=$('#qaIn');
 function renderQaMode(){
-  $$('[data-qm]').forEach(b=>b.classList.toggle('on',b.dataset.qm===ui.qaMode));
+  $$('[data-qm]').forEach(b=>{const on=b.dataset.qm===ui.qaMode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
   qIn.placeholder=ui.qaMode==='note'?'اكتب ملاحظة أو فكرة… السطر الأول عنوانها':(isPhone()?'مهمة جديدة…':'أضف مهمة… مثلاً: اتصل بالمورد غداً 10 صباحاً #2 عاجل');
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-qm]');if(!b)return;ui.qaMode=b.dataset.qm;saveUi();renderQaMode();preview();qIn.focus()});

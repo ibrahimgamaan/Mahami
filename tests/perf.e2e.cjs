@@ -10,10 +10,10 @@ await p.evaluate(e=>window.__emu.login(e,'Perf'),em);await W(2500);
 /* بيانات كبيرة تُكتب دفعة واحدة */
 await p.evaluate(async n=>{const C=await import('/js/core.js');const T=C.today();
   const ps=[];for(let i=0;i<40;i++){const pr={id:'pp'+i,name:'مشروع '+i,color:C.COLORS[i%C.COLORS.length],createdAt:i};C.put('p',pr,true);ps.push(pr.id)}
-  for(let i=0;i<n;i++){const st=i%10;C.newTask({title:'مهمة رقم '+i,scope:i%5===0?'company':'some',pids:i%5===0?[]:[ps[i%40]],due:C.addD(T,(i%60)-30),
+  for(let i=0;i<n;i++){const st=i%10;C.put('t',{id:'tk'+i,pv:2,pri:i%5,doneP:{},order:i,createdAt:Date.now(),title:'مهمة رقم '+i,scope:i%5===0?'company':'some',pids:i%5===0?[]:[ps[i%40]],due:C.addD(T,(i%60)-30),
     status:st<6?'new':st<8?'done':'doing',done:st>=6&&st<8,doneAt:st>=6&&st<8?Date.now():null,archived:i%17===0?Date.now():undefined,deleted:i%23===0?Date.now():undefined,
-    steps:[{id:'a',t:'خطوة',d:false}],log:[{at:Date.now(),x:'أُنشئت'}]})}
-  for(let i=0;i<300;i++)C.newNote({title:'ملاحظة '+i,html:'<p>نص الملاحظة '+i+'</p>'});
+    steps:[{id:'a',t:'خطوة',d:false}],log:[{at:Date.now(),x:'أُنشئت'}]},true)}
+  for(let i=0;i<300;i++)C.put('n',{id:'nt'+i,kind:'note',items:[],tags:[],scope:'company',pids:[],createdAt:i,title:'ملاحظة '+i,html:'<p>نص الملاحظة '+i+'</p>'},true);C.IO.render();
 },N);
 await W(4000);
 await p.waitForFunction(()=>window.__emu.store.pend===0,null,{timeout:180000}).catch(()=>{});

@@ -4,12 +4,12 @@
 --navy:#0a2540;
 --bg:light-dark(#f6f7f9,#0b1522);--surf:light-dark(#ffffff,#111e2e);--soft:light-dark(#eef1f5,#172638);--hover:light-dark(#f2f5f8,#15243a);
 --line:light-dark(#e3e7ed,#22344a);--line2:light-dark(#d3dae3,#2c4260);
---ink:light-dark(#0f1c2b,#e6edf5);--ink2:light-dark(#3b4a5c,#c3cfdc);--mut:light-dark(#6b7a8c,#8fa1b5);
+--ink:light-dark(#0f1c2b,#e6edf5);--ink2:light-dark(#3b4a5c,#c3cfdc);--mut:light-dark(#5e6c7d,#9aabbe);
 --pri:light-dark(#0a2540,#9cc9f5);--pri-ink:light-dark(#ffffff,#0a2540);--pri-soft:light-dark(#e7edf5,#18304d);
 --acc:light-dark(#2563c9,#6aa8f0);--acc-soft:light-dark(#e8f0fc,#16304f);
 --ok:light-dark(#18865a,#44c38c);--ok-soft:light-dark(#e4f4ec,#123528);
---bad:light-dark(#d23f63,#ff7b98);--bad-soft:light-dark(#fcebef,#3a1a26);
---warn:light-dark(#d4700f,#f3a44b);--warn-soft:light-dark(#fdf1e4,#3a2814);
+--bad:light-dark(#bb3456,#ff7b98);--bad-soft:light-dark(#fcebef,#3a1a26);
+--warn:light-dark(#a85508,#f3a44b);--warn-soft:light-dark(#fdf1e4,#3a2814);
 --vio:light-dark(#6a4fd8,#ab98ff);--vio-soft:light-dark(#efebfc,#251f45);
 --sh1:0 1px 2px light-dark(rgba(15,28,43,.06),rgba(0,0,0,.3));--sh2:0 8px 28px light-dark(rgba(15,28,43,.12),rgba(0,0,0,.45));
 --r1:8px;--r2:12px;--r3:16px;
@@ -348,7 +348,7 @@ select.inp{padding:0 8px}
 .month .wd{background:var(--soft);font-size:12px;color:var(--mut);text-align:center;padding:6px 0;font-weight:600}
 .day{background:var(--surf);min-height:104px;padding:4px;display:flex;flex-direction:column;gap:2px;cursor:pointer;text-align:start}
 .day:hover{background:var(--hover)}
-.day.out{background:var(--bg)}.day.out .dn{color:var(--line2)}
+.day.out{background:var(--bg)}.day.out .dn{color:var(--mut);font-weight:400}
 .day .dn{font-size:12px;color:var(--mut);font-weight:600;width:24px;height:24px;display:grid;place-items:center;border-radius:50%}
 .day.tod .dn{background:var(--navy);color:#fff}
 .ev{font-size:11.5px;line-height:1.35;padding:2px 5px;border-radius:5px;background:var(--acc-soft);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-inline-start:3px solid var(--ec,var(--acc))}

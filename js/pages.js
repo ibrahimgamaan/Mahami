@@ -5,7 +5,7 @@ import {$,$$,esc,ic,nid,clone,S,ui,F,L,DEF_L,L_NAMES,saveUi,today,addD,addM,diff
   newNote,editN,allNotes,liveN,noteText,PSTAT,COLORS,openTasks,normTask,ST_KEYS} from './core.js';
 import {store,updateFamName,canPurge,retryFailed,dropFailed,login,logout,createFamily,inviteFamily,uninvite,leaveFamily,removeMember,wipeAll} from './store.js';
 import {UI,toast,modal,confirmBox,promptBox,popMenu,rowHtml,sanitize,isPhone} from './ui.js';
-import {noteCard,DASH,dashCfg,sortT} from './app.js';
+import {noteCard,DASH,dashCfg,sortT} from './shared.js';
 
 /* =================== التقويم =================== */
 function evItems(from,to){
@@ -26,7 +26,7 @@ export function calendarHtml(){
     const end=addD(weekStart(last),6);const evs=evItems(start,end);const by={};for(const e of evs)(by[e.d]=by[e.d]||[]).push(e);
     title=fMY.format(d);const ph=isPhone(),max=3;const sel=ui.calSel&&ui.calSel>=start&&ui.calSel<=end?ui.calSel:(T>=first&&T<=last?T:first);
     let cells='';for(let x=start;x<=end;x=addD(x,1)){const es=by[x]||[];const out=parseD(x).getMonth()!==d.getMonth();
-      cells+=`<div class="day ${out?'out':''} ${x===T?'tod':''} ${ph&&x===sel?'sel':''}" data-act="calday" data-v="${x}" role="button" aria-label="${esc(fFull.format(parseD(x)))}، ${es.length} عنصر"><span class="dn">${parseD(x).getDate()}</span>${ph?(es.length?`<span class="dots">${es.slice(0,4).map(e=>`<i style="--ec:${evColor(e.t)}" class="${e.ghost?'gh':''}"></i>`).join('')}</span>`:''):es.slice(0,max).map(e=>evHtml(e,true)).join('')+(es.length>max?`<span class="more-ev">+${es.length-max}</span>`:'')}</div>`}
+      cells+=`<div class="day ${out?'out':''} ${x===T?'tod':''} ${ph&&x===sel?'sel':''}" data-act="calday" data-v="${x}" ${ph?`role="button" tabindex="0" aria-label="${parseD(x).getDate()} — ${esc(fFull.format(parseD(x)))}، ${es.length} عنصر"`:`title="${esc(fFull.format(parseD(x)))}"`}><span class="dn">${parseD(x).getDate()}</span>${ph?(es.length?`<span class="dots">${es.slice(0,4).map(e=>`<i style="--ec:${evColor(e.t)}" class="${e.ghost?'gh':''}"></i>`).join('')}</span>`:''):es.slice(0,max).map(e=>evHtml(e,true)).join('')+(es.length>max?`<span class="more-ev">+${es.length-max}</span>`:'')}</div>`}
     body=`<div class="month ${ph?'mdots':''}">${[6,0,1,2,3,4,5].map(i=>`<div class="wd">${esc(fWs.format(new Date(2024,0,7+i)))}</div>`).join('')}${cells}</div>`;
     if(ph){const es=by[sel]||[];body+=`<div class="dayh ${sel===T?'tod':''}" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${sel===T?'اليوم · ':''}${esc(fFull.format(parseD(sel)))}</span><button class="btn sm" data-act="caladd" data-v="${sel}">${ic('plus')}إضافة</button></div>${es.length?`<div class="list" data-nodrag="1">${es.map(e=>e.ghost?`<div class="row" style="opacity:.6"><span class="chk">${ic('rep')}</span><div class="rbody" data-act="open" data-id="${esc(e.t.id)}"><div class="rt">${esc(e.t.title)}</div><div class="meta"><span class="chip">تكرار متوقع ${e.t.time?'· '+esc(fTime(e.t.time)):''}</span></div></div></div>`:rowHtml(e.t,null,{nodrag:1})).join('')}</div>`:'<div class="empty" style="padding:14px">لا شيء في هذا اليوم.</div>'}`}
   }else if(mode==='week'){
@@ -74,8 +74,8 @@ export function notesHtml(){
   const pinned=ns.filter(n=>n.pinned),rest=ns.filter(n=>!n.pinned);
   const o=(v,x)=>`<option value="${esc(v)}" ${nFilter.scope===v?'selected':''}>${esc(x)}</option>`;
   return `<div class="filters" style="margin-top:8px"><label class="search"><svg class="i"><use href="#i-search"/></svg><input id="nq" type="search" placeholder="بحث في الملاحظات" value="${esc(nFilter.q)}"></label>
-<select class="fsel ${nFilter.scope?'on':''}" id="nscope">${o('','كل الملاحظات')}${o('company',L('company'))}${o('personal',L('personal'))}${o('family',L('family'))}${projects().map(p=>o('p:'+p.id,p.name)).join('')}</select>
-${tags.length?`<select class="fsel ${nFilter.tag?'on':''}" id="ntag"><option value="">كل الوسوم</option>${tags.map(t=>`<option ${nFilter.tag===t?'selected':''}>${esc(t)}</option>`).join('')}</select>`:''}
+<select class="fsel ${nFilter.scope?'on':''}" id="nscope" aria-label="نطاق الملاحظات">${o('','كل الملاحظات')}${o('company',L('company'))}${o('personal',L('personal'))}${o('family',L('family'))}${projects().map(p=>o('p:'+p.id,p.name)).join('')}</select>
+${tags.length?`<select class="fsel ${nFilter.tag?'on':''}" id="ntag" aria-label="الوسم"><option value="">كل الوسوم</option>${tags.map(t=>`<option ${nFilter.tag===t?'selected':''}>${esc(t)}</option>`).join('')}</select>`:''}
 <button class="btn sm" data-act="newnote" data-kind="list">${ic('cl')}قائمة تحقق جديدة</button>
 ${allNotes().some(n=>n.archived&&!n.deleted)?`<button class="btn sm ghost-b" data-act="narchived">${ic('archive')}المؤرشفة</button>`:''}</div>
 ${pinned.length?`<div class="sec"><h2>${ic('pin')}المثبتة</h2></div><div class="notes-g">${pinned.map(noteCard).join('')}</div>`:''}

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=7">
+<link rel="stylesheet" href="css/app.css?v=8">
 <script>try{const u=JSON.parse(localStorage.getItem('mt-ui')||'{}');if(u.theme&&u.theme!=='auto')document.documentElement.dataset.theme=u.theme;if(u.density)document.documentElement.dataset.density=u.density}catch(e){}</script>
 </head>
 <body>
@@ -98,7 +98,7 @@
   <div id="banner"></div>
   <div class="tools" id="tools">
     <form class="qa" id="qa" autocomplete="off">
-      <div class="qmode" role="tablist" aria-label="نوع الإضافة"><button type="button" data-qm="task" class="on"><svg class="i"><use href="#i-check"/></svg><span>مهمة</span></button><button type="button" data-qm="note"><svg class="i"><use href="#i-note"/></svg><span>ملاحظة</span></button></div>
+      <div class="qmode" role="group" aria-label="نوع الإضافة"><button type="button" data-qm="task" class="on" aria-label="مهمة" aria-pressed="true"><svg class="i"><use href="#i-check"/></svg><span>مهمة</span></button><button type="button" data-qm="note" aria-label="ملاحظة" aria-pressed="false"><svg class="i"><use href="#i-note"/></svg><span>ملاحظة</span></button></div>
       <input id="qaIn" enterkeyhint="done" aria-label="إضافة سريعة" placeholder="أضف مهمة… مثلاً: اتصل بالمورد غداً 10 صباحاً #2 عاجل">
       <button type="submit" class="go" aria-label="إضافة"><svg class="i"><use href="#i-plus"/></svg></button>
       <div class="ac" id="ac" hidden></div>
