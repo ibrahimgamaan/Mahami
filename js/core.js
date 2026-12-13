@@ -196,6 +196,55 @@ export function resolveTag(tok){
   const p=ps.find(p=>norm(p.name)===k)||ps.find(p=>norm(p.name).startsWith(k)||p.name.split(/\s+/).some(w=>norm(w).startsWith(k)))||ps.find(p=>initials(p.name).startsWith(k))||ps.find(p=>norm(p.name).includes(k));
   return p?{pid:p.id}:null;
 }
+const MONTHS=[['يناير','كانون الثاني'],['فبراير','شباط'],['مارس','آذار','اذار'],['أبريل','ابريل','إبريل','نيسان'],['مايو','أيار','ايار'],['يونيو','يونيه','حزيران'],['يوليو','يوليه','تموز'],['أغسطس','اغسطس','آب'],['سبتمبر','أيلول','ايلول'],['أكتوبر','اكتوبر','تشرين الأول'],['نوفمبر','تشرين الثاني'],['ديسمبر','كانون الأول']];
+const ask=(r,a)=>{(r.ask=r.ask||[]).push(a)};
+/* أوقات اليوم: الكلمة مع رقم تحدد الصباح أو المساء، والكلمة وحدها تحتاج اختيار ساعة */
+const P_AM=/^(صباحاً|صباحا|الصبح|الصباح|صباح|ص|الفجر|فجرا|الضحى|ضحى)$/,P_NOON=/^(الظهر|ظهرا|ظهراً)$/,P_NIGHT=/^(بالليل|الليل|ليلا|ليلاً)$/;
+const PER='صباحاً|صباحا|الصبح|الصباح|صباح|الفجر|فجرا|الضحى|ضحى|بعد\\s+الظهر|بعد\\s+الضهر|الظهر|ظهراً|ظهرا|العصر|عصراً|عصرا|المغرب|مساءً|مساءا|مساء|المساء|العشاء|بالليل|الليل|ليلاً|ليلا|ص|م';
+const FRAC='و\\s*نصف|و\\s*نص|و\\s*ربع|و\\s*ثلث|(?:إلا|الا)\\s*ربع|(?:إلا|الا)\\s*ثلث';
+const SLOTS=[[/^(الصبح|الصباح|صباحاً|صباحا)$/,'الصباح',['08:00','09:00','10:00']],[/^(الضحى)$/,'الضحى',['09:00','10:00','11:00']],[/^بعد\s+(الظهر|الضهر)$/,'بعد الظهر',['13:00','14:00','15:00']],[/^(الظهر)$/,'الظهر',['12:00','12:30','13:00']],
+  [/^(العصر)$/,'العصر',['15:30','16:00','17:00']],[/^(المغرب)$/,'المغرب',['18:00','18:30','19:00']],[/^(العشاء)$/,'العشاء',['19:30','20:00','21:00']],[/^(المساء|مساءً|مساء)$/,'المساء',['19:00','20:00','21:00']],[/^(بالليل|الليل)$/,'الليل',['21:00','22:00','23:00']]];
+const hm=t=>{const[h,m]=t.split(':').map(Number);return (h%12||12)+(m?':'+pad(m):'')+' '+(h<12?'ص':'م')};
+function parseTime(s,r,set){
+  const re=new RegExp('\\s(الساعة|الساعه|س)?\\s*(\\d{1,2})(?:[:.](\\d{2}))?(?:\\s*('+FRAC+'))?(?:\\s*('+PER+'))?(?=\\s)','g');
+  for(const m of s.matchAll(re)){
+    const pre=m[1],mm=m[3],fr=(m[4]||'').replace(/\s/g,''),per=(m[5]||'').replace(/\s+/g,' ');let h=+m[2];
+    if(!pre&&!mm&&!fr&&!per)continue;           /* رقم عادي في العنوان، ليس وقتاً */
+    if(h>23||(mm&&+mm>59))continue;
+    let min=mm?+mm:0;
+    if(/نص/.test(fr))min=30;else if(/ربع/.test(fr)&&/^و/.test(fr))min=15;else if(/ثلث/.test(fr)&&/^و/.test(fr))min=20;
+    else if(/ربع/.test(fr)){h=h-1;min=45}else if(/ثلث/.test(fr)){h=h-1;min=40}
+    if(h<0)h=23;
+    if(per){
+      if(P_AM.test(per)){if(h===12)h=0}
+      else if(P_NOON.test(per)){if(h>=1&&h<=5)h+=12}
+      else if(P_NIGHT.test(per)&&h===12)h=0;
+      else if(h<12)h+=12;
+      r.time=pad(h)+':'+pad(min);
+    }else if(h>=13||h===0){r.time=pad(h)+':'+pad(min)}
+    else{
+      /* ساعة بين ١ و١٢ دون صباحاً أو مساءً: نفترض الأقرب لساعات العمل ونسأل */
+      const am=pad(h===12?0:h)+':'+pad(min),pm=pad(h===12?12:h+12)+':'+pad(min);
+      const def=h===12?pm:h>=7?am:pm;r.time=def;
+      if(h!==12)ask(r,{id:'time',q:'الساعة '+h+(min?':'+pad(min):'')+' صباحاً أم مساءً؟',opts:[{t:'صباحاً',v:{time:am}},{t:'مساءً',v:{time:pm}}],def:{time:def}});
+    }
+    set(s.replace(m[0],' '));return;
+  }
+  /* كلمة وقت وحدها (بكرة العصر): تبقى في العنوان حتى يختار المستخدم الساعة */
+  const w=s.match(/\s(بعد\s+(?:الظهر|الضهر)|الصبح|الصباح|صباحاً|صباحا|الضحى|الظهر|العصر|المغرب|العشاء|المساء|مساءً|بالليل)(?=\s)/);
+  if(w){const sl=SLOTS.find(x=>x[0].test(w[1].replace(/\s+/g,' ')));if(sl)ask(r,{id:'slot',word:w[1],q:'أي ساعة '+sl[1]+'؟',opts:sl[2].map(t=>({t:hm(t),v:{time:t}}))})}
+}
+/* يوم من الشهر: هذا الشهر إن لم يمض، وإلا الشهر القادم */
+function dayOfMonth(d,now=new Date()){const T=ymd(now);const y=now.getFullYear(),mo=now.getMonth();const last=x=>new Date(y,x+1,0).getDate();
+  let c=ymd(new Date(y,mo,Math.min(d,last(mo))));if(c<T)c=ymd(new Date(y,mo+1,Math.min(d,last(mo+1))));return c}
+/* تطبيق إجابات المستخدم على أسئلة الالتباس */
+export function applyAnswers(r,ans,now=new Date()){
+  if(!r.ask||!ans)return r;
+  for(const a of r.ask){const v=ans[a.id];const o=v!=null&&a.opts.find(x=>JSON.stringify(x.v)===v);if(!o)continue;a.done=1;
+    Object.assign(r,o.v);if(a.word){r.title=r.title.replace(a.word,' ').replace(/\s+/g,' ').trim()}}
+  if(r.time&&(!r.due||r.dueAuto)){const T=ymd(now);r.due=(pad(now.getHours())+':'+pad(now.getMinutes()))<r.time?T:addD(T,1)}
+  return r;
+}
 export function parseQuick(raw,now=new Date()){
   let s=' '+nd(raw).replace(/[،,.؟?]/g,' ')+' ';const r={tags:[]};const T=ymd(now);
   const take=(re,fn)=>{const m=s.match(re);if(!m)return false;if(fn(m)===false)return false;s=s.replace(m[0],' ');return true};
@@ -209,12 +258,23 @@ export function parseQuick(raw,now=new Date()){
   const WDn=WD.map(a=>[...a,...a.map(x=>x.replace(/^ال/,''))]);
   const nextW=w=>{let n=(w-now.getDay()+7)%7;if(n===0)n=7;return addD(T,n)};
   const wre=WDn.flat().join('|');
-  take(new RegExp('\\sكل\\s+(?:يوم\\s+)?('+wre+')(?=\\s)'),m=>{r.rep='weekly';r.due=nextW(WDn.findIndex(a=>a.includes(m[1])))});
+  const wIdx=w=>WDn.findIndex(a=>a.includes(w));
+  /* كل أحد وأربعاء: أيام محددة */
+  take(new RegExp('\\sكل\\s+(?:يوم\\s+)?((?:'+wre+')(?:\\s*و\\s*(?:يوم\\s+)?(?:'+wre+'))+)(?=\\s)'),m=>{
+    const days=[...new Set([...m[1].matchAll(new RegExp(wre,'g'))].map(x=>wIdx(x[0])))].filter(d=>d>=0);if(days.length<2)return false;
+    r.rep='days';r.repDays=days.sort((a,b)=>a-b);let d=0;while(!days.includes((now.getDay()+d)%7))d++;r.due=addD(T,d)})
+  ||take(new RegExp('\\sكل\\s+(?:يوم\\s+)?('+wre+')(?=\\s)'),m=>{r.rep='weekly';r.due=nextW(wIdx(m[1]))});
+  /* كل يوم 15 / يوم 15 من كل شهر: شهرياً في يوم محدد */
+  if(!r.rep)take(/\s(?:كل\s+(?:شهر\s+)?يوم\s+(\d{1,2})|(?:يوم\s+)?(\d{1,2})\s+(?:من\s+)?كل\s+شهر)(?=\s)/,m=>{const d=+(m[1]||m[2]);if(!d||d>31)return false;r.rep='monthly';r.due=dayOfMonth(d,now)});
   if(!r.rep){
     take(/\s(يومياً|يوميا|كل\s+يوم)(?=\s)/,()=>r.rep='daily')
     ||take(/\sكل\s+(يومين)(?=\s)/,()=>{r.rep='every';r.repN=2;r.repU='d'})
     ||take(/\sكل\s+(\d{1,2})\s+(?:أيام|ايام|يوم)(?=\s)/,m=>{r.rep='every';r.repN=+m[1];r.repU='d'})
     ||take(/\sكل\s+(أسبوعين|اسبوعين)(?=\s)/,()=>{r.rep='every';r.repN=2;r.repU='w'})
+    ||take(/\sكل\s+(\d{1,2})\s+(?:أسابيع|اسابيع|أسبوع|اسبوع)(?=\s)/,m=>{r.rep='every';r.repN=+m[1];r.repU='w'})
+    ||take(/\sكل\s+(شهرين)(?=\s)/,()=>{r.rep='every';r.repN=2;r.repU='m'})
+    ||take(/\sكل\s+(\d{1,2})\s+(?:أشهر|اشهر|شهور|شهر)(?=\s)/,m=>{r.rep='every';r.repN=+m[1];r.repU='m'})
+    ||take(/\sكل\s+(سنتين)(?=\s)/,()=>{r.rep='every';r.repN=24;r.repU='m'})
     ||take(/\s(أسبوعياً|اسبوعياً|أسبوعيا|اسبوعيا|كل\s+(?:أسبوع|اسبوع))(?=\s)/,()=>r.rep='weekly')
     ||take(/\s(شهرياً|شهريا|كل\s+شهر)(?=\s)/,()=>r.rep='monthly')
     ||take(/\s(سنوياً|سنويا|كل\s+(?:سنة|سنه|عام))(?=\s)/,()=>r.rep='yearly')
@@ -224,22 +284,29 @@ export function parseQuick(raw,now=new Date()){
   ||take(/\sبعد\s+(يومين)(?=\s)/,()=>r.due=addD(T,2))
   ||take(/\sبعد\s+(\d{1,3})\s+(يوم|أيام|ايام)(?=\s)/,m=>r.due=addD(T,+m[1]))
   ||take(/\sبعد\s+(أسبوعين|اسبوعين)(?=\s)/,()=>r.due=addD(T,14))
+  ||take(/\sبعد\s+(\d{1,2})\s+(?:أسابيع|اسابيع|أسبوع|اسبوع)(?=\s)/,m=>r.due=addD(T,7*m[1]))
+  ||take(/\sبعد\s+(شهرين)(?=\s)/,()=>r.due=addM(T,2))
+  ||take(/\sبعد\s+(\d{1,2})\s+(?:أشهر|اشهر|شهور)(?=\s)/,m=>r.due=addM(T,+m[1]))
+  ||take(/\sبعد\s+(ساعة|ساعه|ساعتين|نص\s+ساعة|نص\s+ساعه|نصف\s+ساعة|(\d{1,2})\s+(?:ساعات|ساعة|ساعه|دقيقة|دقيقه|دقائق))(?=\s)/,m=>{
+      const mins=/ساعتين/.test(m[1])?120:/نص/.test(m[1])?30:m[2]?(/دق/.test(m[1])?+m[2]:60*m[2]):60;
+      const d=new Date(now.getTime()+mins*6e4);r.due=ymd(d);r.time=pad(d.getHours())+':'+pad(d.getMinutes())})
   ||take(/\sبعد\s+(أسبوع|اسبوع)(?=\s)/,()=>r.due=addD(T,7))
   ||take(/\sبعد\s+(شهر)(?=\s)/,()=>r.due=addM(T,1))
   ||take(/\s(اليوم|الليلة|الليله)(?=\s)/,()=>r.due=T)
   ||take(/\s(بكر[ةه]|بكرا|غد(?:اً|ًا|ا)?|باكر)(?=\s)/,()=>r.due=addD(T,1))
   ||take(/\s(الأسبوع|الاسبوع)\s+(الجاي|القادم|الجاية|الجايه|المقبل)(?=\s)/,()=>r.due=addD(weekStart(T),7))
   ||take(/\s(نهاية|نهايه|آخر|اخر)\s+(الأسبوع|الاسبوع)(?=\s)/,()=>r.due=now.getDay()===4?T:nextW(4))
-  ||take(/\s(الشهر)\s+(الجاي|القادم|المقبل)(?=\s)/,()=>{const d=new Date(now.getFullYear(),now.getMonth()+1,1);r.due=ymd(d)})
-  ||(!r.due&&take(new RegExp('\\s(?:يوم\\s+)?('+WD.flat().join('|')+')(?:\\s+(?:الجاي|القادم|الجاية|الجايه))?(?=\\s)'),m=>{r.due=nextW(WD.findIndex(a=>a.includes(m[1])))}))
+  ||take(/\s(نهاية|نهايه|آخر|اخر)\s+(الشهر)(?=\s)/,()=>r.due=ymd(new Date(now.getFullYear(),now.getMonth()+1,0)))
+  ||take(/\s(?:(?:أول|اول|بداية|بدايه)\s+)?(الشهر)\s+(الجاي|القادم|المقبل)(?=\s)/,()=>{const d=new Date(now.getFullYear(),now.getMonth()+1,1);r.due=ymd(d)})
+  ||(!r.due&&take(new RegExp('\\s(?:يوم\\s+)?('+WD.flat().join('|')+')(\\s+(?:الجاي|القادم|الجاية|الجايه))?(?=\\s)'),m=>{const w=WD.findIndex(a=>a.includes(m[1]));r.due=nextW(w);
+      /* اسم اليوم نفسه دون «القادم»: هل المقصود اليوم أم الأسبوع القادم؟ */
+      if(w===now.getDay()&&!m[2])ask(r,{id:'day',q:'«'+m[1]+'» اليوم أم القادم؟',opts:[{t:'اليوم',v:{due:T}},{t:'الأسبوع القادم',v:{due:r.due}}]})}))
+  ||take(new RegExp('\\s(\\d{1,2})\\s+('+MONTHS.flat().join('|')+')(?:\\s+(\\d{4}))?(?=\\s)'),m=>{const d=+m[1],mo=MONTHS.findIndex(a=>a.includes(m[2]))+1;if(!d||d>31)return false;let y=m[3]?+m[3]:now.getFullYear();let c=y+'-'+pad(mo)+'-'+pad(d);if(!m[3]&&c<T)c=(y+1)+'-'+pad(mo)+'-'+pad(d);r.due=c})
+  ||take(/\s(?:يوم|بتاريخ)\s+(\d{1,2})(?:\s+(?:الشهر|هالشهر))?(?=\s)/,m=>{const d=+m[1];if(!d||d>31)return false;r.due=dayOfMonth(d,now)})
   ||take(/\s(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s)/,m=>{const d=+m[1],mo=+m[2];if(mo>12||d>31||!d||!mo)return false;let y=m[3]?(+m[3]<100?2000+ +m[3]:+m[3]):now.getFullYear();let c=y+'-'+pad(mo)+'-'+pad(d);if(!m[3]&&c<T)c=(y+1)+'-'+pad(mo)+'-'+pad(d);r.due=c});
-  const AM=/^(صباحا|صباحاً|الصبح|الصباح|صباح|ص|فجرا|الفجر)$/,NIGHT=/^(الليل|بالليل|ليلا|ليلاً)$/;
-  take(/\s(?:الساعة|الساعه|س)?\s*(\d{1,2})(?:[:.](\d{2}))?\s*(صباحاً|صباحا|الصبح|الصباح|صباح|ص|الفجر|فجرا|الظهر|ظهرا|ظهراً|العصر|عصرا|عصراً|المغرب|مساءً|مساءا|مساء|المساء|بالليل|الليل|ليلا|ليلاً|م)(?=\s)/,m=>{let h=+m[1];const q=m[3];if(h>23)return false;
-      if(AM.test(q)){if(h===12)h=0}else if(NIGHT.test(q)&&h===12)h=0;else if(/الظهر|ظهر/.test(q)&&h===12){}else if(h<12)h+=12;r.time=pad(h)+':'+pad(+(m[2]||0))})
-  ||take(/\s(?:الساعة|الساعه)\s*(\d{1,2})(?:[:.](\d{2}))?(?=\s)/,m=>{let h=+m[1];if(h>23)return false;if(h>=1&&h<=6)h+=12;r.time=pad(h)+':'+pad(+(m[2]||0))})
-  ||take(/\s(\d{1,2}):(\d{2})(?=\s)/,m=>{const h=+m[1];if(h>23)return false;r.time=pad(h)+':'+m[2]});
+  parseTime(s,r,x=>{s=x});
   if(r.rep&&!r.due)r.due=r.rep==='work'&&[5,6].includes(now.getDay())?nextDue(T,{rep:'work'}):T;
-  if(r.time&&!r.due){r.due=(pad(now.getHours())+':'+pad(now.getMinutes()))<r.time?T:addD(T,1)}
+  if(r.time&&!r.due){r.due=(pad(now.getHours())+':'+pad(now.getMinutes()))<r.time?T:addD(T,1);r.dueAuto=1}
   s=s.replace(/\s(يوم|في|الساعة|الساعه)(?=\s*$)/,' ');
   r.title=s.replace(/\s+/g,' ').trim();
   if(/[٠-٩]/.test(raw)&&!/[0-9]/.test(raw))r.title=r.title.replace(/[0-9]/g,d=>AD[d]);

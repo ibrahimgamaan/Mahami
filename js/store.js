@@ -1,7 +1,7 @@
 /* مهامي: الاتصال بـ Firebase والمزامنة */
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,connectAuthEmulator,signInWithCredential} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot,deleteField,query,where,updateDoc,arrayUnion,arrayRemove,writeBatch,connectFirestoreEmulator,getDocs} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot,deleteField,query,where,updateDoc,arrayUnion,arrayRemove,writeBatch,connectFirestoreEmulator,getDocs,FieldPath} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import {S,IO,clone,normTask,nid} from './core.js';
 
 const fbApp=initializeApp({apiKey:"AIzaSyAcwVULqRJng6qnn8wzAahhQBqmkf61a5Y",authDomain:"mahami-3bcf2.firebaseapp.com",projectId:"mahami-3bcf2",storageBucket:"mahami-3bcf2.firebasestorage.app",messagingSenderId:"1018553566105",appId:"1:1018553566105:web:7ec9652be2f8df0b9a8908"});
@@ -12,7 +12,7 @@ if(EMU){connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true})
 const gProv=new GoogleAuthProvider();gProv.setCustomParameters({prompt:'select_account'});
 
 export const store={mode:'boot',user:null,resolved:false,ready:false,stale:false,err:'',pend:0,lastSync:0,base:'',
-  fam:null,famReady:false,invites:[],spacesErr:'',famSub:null};
+  fam:null,famReady:false,invites:[],spacesErr:'',famSub:null,unsent:false,failed:[]};
 let unsubs=[],famUnsub=null,snapTimer=null,onChange=()=>{};
 const notify=()=>onChange();
 
@@ -20,28 +20,57 @@ const notify=()=>onChange();
 const strip=o=>{const r={};for(const k in o)if(k[0]!=='_'&&o[k]!==undefined)r[k]=o[k];return clone(r)};
 const baseOf=src=>src==='f'&&store.fam?'spaces/'+store.fam.id+'/items':store.base;
 IO.srcFor=(k,o)=>(k==='t'||k==='n')&&o.scope==='family'&&store.fam?'f':'u';
-function track(pr){store.pend++;notify();pr.then(()=>{store.err='';store.lastSync=Date.now()},e=>{
-  store.err=e&&e.code==='permission-denied'?'لا توجد صلاحية للحفظ. سجّل الخروج ثم ادخل من جديد.':e&&e.code==='resource-exhausted'?'تجاوزت حد الاستخدام المجاني اليومي، وسيعود الحفظ غداً.':'تعذر الحفظ ('+(e&&e.code||'خطأ')+')';
+const errText=e=>{const c=e&&e.code;return c==='permission-denied'?'لا تملك صلاحية هذا التعديل، فأُعيد العنصر كما كان.':c==='resource-exhausted'?'تجاوزت حد الاستخدام المجاني اليومي، وسيعود الحفظ غداً.':c==='unauthenticated'?'انتهت جلسة الدخول. سجّل الدخول من جديد.':'تعذر الحفظ ('+(c||'خطأ')+')'};
+/* التعديلات التي رفضها الخادم تُحفظ هنا ليعيد المستخدم محاولتها أو ينسخها، فلا تضيع بصمت */
+try{store.failed=JSON.parse(localStorage.getItem('mt-failed')||'[]')}catch(e){store.failed=[]}
+const saveFailed=()=>{try{localStorage.setItem('mt-failed',JSON.stringify(store.failed.slice(-30)))}catch(e){}};
+function track(pr,info){store.pend++;notify();return pr.then(()=>{store.err='';store.lastSync=Date.now()},e=>{
+  store.err=errText(e);
+  if(info&&info.data)store.failed=[...store.failed.filter(f=>f.key!==info.key),{key:info.key,k:info.k,at:Date.now(),code:e&&e.code||'',title:info.data.title||info.data.name||'',data:info.data}].slice(-30),saveFailed();
 }).finally(()=>{store.pend--;notify()})}
+export function retryFailed(key){const f=store.failed.find(x=>x.key===key);if(!f)return;dropFailed(key);const o=clone(f.data);o._src=undefined;
+  if(f.k==='meta'){S.meta={...S.meta,...o};IO.write('meta',S.meta,null)}else{const prev=S[f.k][o.id];S[f.k][o.id]=o;IO.write(f.k,o,prev?{...prev,_force:1}:null,o.id)}IO.render()}
+export function dropFailed(key){store.failed=store.failed.filter(f=>f.key!==key);saveFailed();notify()}
+/* هل يملك المستخدم حذف العنصر نهائياً؟ العناصر العائلية: منشئها أو مالك المساحة، أو بعد نقلها للمحذوفات */
+export const canPurge=o=>!o||o._src!=='f'||!store.fam||store.fam.owner===store.user?.uid||o.cby===store.user?.uid||!!o.deleted;
+const isMap=v=>v&&typeof v==='object'&&!Array.isArray(v);
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const extends_=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&b.length>a.length&&a.every((x,i)=>same(x,b[i]));
+/* تعديل على مستوى الحقل: الحقول المتغيرة فقط، وإنجاز كل مشروع على حدة، والإضافة لآخر السجل والخطوات بدمج لا باستبدال،
+   حتى لا يمحو جهازٌ تعديلَ جهاز آخر على حقل مختلف أو مشروع مختلف أو سطر سجل جديد */
+function fieldChanges(pd,data,o,k){
+  const pairs=[];
+  if(o._mig&&k==='t'){pairs.push('pv',data.pv??2,'pri',data.pri??0);delete o._mig}
+  for(const key of new Set([...Object.keys(pd),...Object.keys(data)])){
+    if((key==='pv'||key==='pri')&&pairs.includes(key))continue;
+    const a=pd[key],b=data[key];if(same(a,b))continue;
+    if(key==='doneP'&&isMap(a)&&isMap(b)){for(const sk of new Set([...Object.keys(a),...Object.keys(b)]))if(!same(a[sk],b[sk]))pairs.push(new FieldPath('doneP',sk),sk in b?b[sk]:deleteField());continue}
+    if((key==='log'||key==='steps'||key==='items')&&extends_(a,b)){pairs.push(key,arrayUnion(...b.slice(a.length)));continue}
+    pairs.push(key,key in data?b:deleteField());
+  }
+  return pairs;
+}
 IO.write=(k,o,prev,id)=>{
   saveLocalSoon();
   if(store.mode!=='db')return;
   const docId=k==='meta'?'meta':k+'_'+(o?.id||id);
   const oldSrc=prev?._src||'u';
-  if(!o){track(deleteDoc(doc(fdb,baseOf(oldSrc),docId)));return}
-  const src=k==='meta'||k==='p'?'u':IO.srcFor(k,o);o._src=src;
-  const ref=doc(fdb,baseOf(src),docId),data=strip(o);
-  if(prev&&oldSrc===src){
-    const pd=strip(prev),keys=[];
-    /* مهمة رُحّلت من الصيغة القديمة: تُكتب الأولوية الجديدة مع علامة الترحيل */
-    if(o._mig&&k==='t'){keys.push('pv','pri');delete o._mig}
-    for(const key of new Set([...Object.keys(pd),...Object.keys(data)])){if(keys.includes(key))continue;if(JSON.stringify(pd[key])!==JSON.stringify(data[key])){keys.push(key);if(!(key in data))data[key]=deleteField()}}
-    if(!keys.length)return;
-    track(setDoc(ref,data,{mergeFields:keys}));
-  }else{
-    track(setDoc(ref,data));
-    if(prev&&oldSrc!==src)track(deleteDoc(doc(fdb,baseOf(oldSrc),docId)));
-  }
+  if(!o){track(deleteDoc(doc(fdb,baseOf(oldSrc),docId)),{key:docId,k,data:null});return}
+  const src=k==='meta'||k==='p'?'u':IO.srcFor(k,o);
+  /* نقل عنصر عائلي خارج المساحة يحذفه منها، فلا يُسمح إلا لمن يملك حذفه */
+  if(prev&&oldSrc==='f'&&src!=='f'&&!canPurge(prev)){S[k][prev.id]=prev;store.err='لا يمكنك نقل عنصر عائلي أنشأه غيرك خارج مساحة العائلة.';notify();IO.render();return}
+  if(src==='f'&&(!prev||oldSrc!=='f'))o.cby=store.user.uid;
+  o._src=src;
+  const ref=doc(fdb,baseOf(src),docId),data=strip(o),info={key:docId,k,data};
+  if(prev&&oldSrc===src&&!prev._force){
+    const pairs=fieldChanges(strip(prev),data,o,k);
+    if(!pairs.length)return;
+    /* إن حُذفت الوثيقة من جهاز آخر لا يضيع التعديل: تُكتب كاملة */
+    track(updateDoc(ref,...pairs).catch(e=>{if(e&&e.code==='not-found')return setDoc(ref,data);throw e}),info);
+  }else if(prev&&oldSrc!==src){
+    /* النقل بين المساحتين دفعة واحدة: إما ينجح الإنشاء والحذف معاً أو لا يحدث شيء */
+    const b=writeBatch(fdb);b.set(ref,data);b.delete(doc(fdb,baseOf(oldSrc),docId));track(b.commit(),info);
+  }else track(setDoc(ref,data),info);
 };
 
 /* ---------- نسخة محلية للفتح السريع ---------- */
@@ -66,6 +95,7 @@ function applySnap(src,snap){
   saveLocalSoon();
 }
 function onUserSnap(snap){
+  store.unsent=snap.metadata.hasPendingWrites;
   if(!snap.metadata.fromCache){clearTimeout(snapTimer);store.stale=false;store.ready=true}
   else if(!store.ready&&snap.empty)return;
   else store.ready=true;
@@ -83,15 +113,20 @@ function listenFamily(sp){
     store.spacesErr=e.code||'error';notify()})};
   start();
 }
-/* عناصر عائلية محفوظة في حسابك الشخصي تنتقل للمساحة المشتركة بعد إنشائها */
-let migrating=false;
+/* عناصر عائلية محفوظة في حسابك الشخصي تنتقل للمساحة المشتركة بعد إنشائها.
+   النقل دفعة واحدة (إنشاء في المساحة + حذف من الحساب): إن فشلت لا يتغير شيء، ولا يُحذف الأصل إلا مع نجاح النسخة.
+   لا يُغيَّر مصدر العنصر محلياً هنا؛ تحدّثه لقطات القراءة بعد الكتابة. وعند الفشل تُعاد المحاولة بمهلة متزايدة. */
+let migrating=false,migTries=0,migTimer=null;
 function migrateFamily(){
-  if(migrating||!store.fam||!store.famReady)return;
+  if(migrating||!store.fam||!store.famReady||!store.user)return;
   const items=[];for(const k of ['t','n'])for(const o of Object.values(S[k]))if(o.scope==='family'&&(o._src||'u')==='u')items.push([k,o]);
-  if(!items.length)return;migrating=true;
-  const b=writeBatch(fdb);
-  for(const[k,o]of items){b.set(doc(fdb,'spaces/'+store.fam.id+'/items',k+'_'+o.id),strip(o));b.delete(doc(fdb,store.base,k+'_'+o.id));o._src='f'}
-  track(b.commit().finally(()=>{migrating=false}));
+  if(!items.length){migTries=0;return}
+  migrating=true;const fid=store.fam.id,uid=store.user.uid;
+  const chunks=[];for(let i=0;i<items.length;i+=200)chunks.push(items.slice(i,i+200));
+  const run=async()=>{for(const ch of chunks){const b=writeBatch(fdb);
+    for(const[k,o]of ch){const d=strip(o);d.cby=d.cby||uid;b.set(doc(fdb,'spaces/'+fid+'/items',k+'_'+o.id),d);b.delete(doc(fdb,store.base,k+'_'+o.id))}
+    await b.commit()}};
+  track(run().then(()=>{migTries=0},e=>{migTries++;clearTimeout(migTimer);if(migTries<6)migTimer=setTimeout(migrateFamily,2000*2**migTries);throw e}).finally(()=>{migrating=false}));
 }
 
 export function connect(cb){

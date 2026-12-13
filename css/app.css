@@ -118,6 +118,8 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .fpanel{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;padding-top:2px}
 #vtabs:empty{display:none}
 #vtabs .tabs{margin-top:0;margin-bottom:8px}
+.gtabs{margin-bottom:4px!important}.gtabs .tn{font-size:12px;color:var(--mut);font-weight:400;margin-inline-start:2px}
+.ghint{margin:0 0 10px;font-size:13px}
 .msync{display:none}
 .dtitle{field-sizing:content;min-height:0}
 .kpis.k6{grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -547,3 +549,18 @@ body{font-size:15px}
 @media(max-width:380px){.qmode button span{display:none}.notes-g{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media print{.side,.top .tact,.tools,.bnav,#layer{display:none!important}.app{display:block}}
+
+.kmini{display:flex;align-items:center;gap:8px;margin:-4px 0 14px;padding:8px 12px;border-radius:10px;color:var(--ink2);text-decoration:none;font-size:13px;background:var(--card);border:1px solid var(--line)}
+.kmini .i{color:var(--ok);width:16px;height:16px}.kmini .mut{margin-inline-start:auto;font-size:12px}
+.dsec{border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:0 12px;background:var(--card)}
+.dsec>summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:12px 0;min-height:44px}
+.dsec>summary::-webkit-details-marker{display:none}
+.dsec>summary b{display:flex;align-items:center;gap:6px}.dsec>summary b::after{content:'';margin-inline-start:auto;width:8px;height:8px;border-inline-end:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg);transition:transform .15s}
+.dsec[open]>summary b::after{transform:rotate(-135deg)}
+.dsec>summary .mut{font-size:12px;font-weight:400}
+.dsec>summary:focus-visible{outline:2px solid var(--pri);outline-offset:2px;border-radius:8px}
+.qprev .ask{gap:4px;padding-inline:8px 4px;background:var(--warn-soft,#fff4e5);border:1px solid var(--warn);color:var(--ink)}
+.qprev .ask b{font-weight:600;font-size:12px}
+.qprev .ask button{border:1px solid var(--line);background:var(--surf);border-radius:999px;padding:3px 9px;font-size:12px;min-height:28px;color:var(--ink)}
+.qprev .ask button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.qprev .ask.done{background:var(--card);border-color:var(--line)}

@@ -1,0 +1,32 @@
+const {chromium,devices}=require('playwright');
+const URL='http://127.0.0.1:5173/?emu&nosw';const OUT=__dirname+'/out/';
+const res=[];const ok=(n,c,i='')=>res.push((c?'PASS ':'FAIL ')+n+(i?' — '+i:''));
+(async()=>{const b=await chromium.launch();const errs=[];
+const c=await b.newContext({viewport:{width:1360,height:860}});await c.grantPermissions(['notifications'],{origin:'http://127.0.0.1:5173'});
+const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));
+await p.goto(URL);await p.waitForTimeout(1200);await p.evaluate(()=>window.__emu.login('old'+Date.now()+'@test.com','قديم'));await p.waitForTimeout(2000);
+// write v1-format docs exactly as the old app stored them
+await p.evaluate(async()=>{const fs=await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js');const app=(await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js')).getApp();const db=fs.getFirestore(app);const base='users/'+window.__emu.store.user.uid+'/items';
+  const now=Date.now();
+  await fs.setDoc(fs.doc(db,base,'p_old1'),{id:'old1',name:'مشروع قديم',color:'#1f6fd1',order:1,num:7,createdAt:now});
+  const T=(id,o)=>fs.setDoc(fs.doc(db,base,'t_'+id),{id,title:'م'+id,notes:'',scope:'company',pids:[],mode:'each',done:false,doneP:{},status:'new',waitFor:'',due:'',time:'',steps:[],order:1,createdAt:now,log:[{at:now,x:'أُنشئت'}],...o});
+  await T('a',{pri:3});await T('b',{pri:2});await T('c',{pri:1});await T('d',{pri:0});await T('e',{scope:'some',pids:['old1'],appr:[{id:'pp1',ok:false}],rep:'weekly',due:'2026-12-01'});
+  await fs.setDoc(fs.doc(db,base,'meta'),{started:true,labels:{company:'الإدارة'},people:[{id:'pp1',name:'المدير المالي'}]});});
+await p.reload();await p.waitForTimeout(3000);
+const S=await p.evaluate(()=>{const t=window.__emu.S.t;return{a:t.a.pri,b:t.b.pri,c:t.c.pri,d:t.d.pri,e:t.e,label:document.querySelector('#nav').innerText.includes('الإدارة'),pn:document.querySelector('#plist').innerText}});
+ok('old priorities mapped (عاجلة→4, عالية→3, عادية→بدون, منخفضة→1)',S.a===4&&S.b===3&&S.c===0&&S.d===1,JSON.stringify([S.a,S.b,S.c,S.d]));
+ok('old custom label kept',S.label);ok('old project number kept',/7/.test(S.pn),S.pn.replace(/\n/g,' '));
+ok('old approvals/recurrence kept',S.e.appr.length===1&&S.e.rep==='weekly');
+await p.evaluate(async()=>{const C=await import('/js/core.js');C.edit('c',x=>x.title='معدلة');C.edit('b',x=>x.pri=2)});await p.waitForTimeout(1500);
+const srv=await p.evaluate(async()=>{const fs=await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js');const app=(await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js')).getApp();const d=await fs.getDocFromServer(fs.doc(fs.getFirestore(app),'users/'+window.__emu.store.user.uid+'/items','t_c'));const e=await fs.getDocFromServer(fs.doc(fs.getFirestore(app),'users/'+window.__emu.store.user.uid+'/items','t_b'));return {...d.data(),b:e.data()}});
+ok('migration written on edit with pv=2',srv.pv===2&&srv.pri===0&&srv.title==='معدلة'&&srv.b.pv===2&&srv.b.pri===2,JSON.stringify({pv:srv.pv,pri:srv.pri,b:[srv.b.pv,srv.b.pri]}));
+await p.reload();await p.waitForTimeout(2500);ok('priority stable after reload',await p.evaluate(()=>window.__emu.S.t.b.pri===2&&window.__emu.S.t.c.pri===0&&window.__emu.S.t.a.pri===4));
+// reminders
+await p.evaluate(async()=>{const C=await import('/js/core.js');const d=new Date(Date.now()-60000);const pad=n=>String(n).padStart(2,'0');C.newTask({title:'تذكير الآن',due:C.today(),time:pad(d.getHours())+':'+pad(d.getMinutes()),rem:[0]})});
+await p.waitForTimeout(1500);await p.reload();await p.waitForTimeout(7000);
+const fired=await p.evaluate(()=>localStorage.getItem('mt-fired')||'');
+ok('reminder fired for due task',fired.includes('|0|'),fired.slice(0,120));
+await p.evaluate(()=>location.hash='settings');await p.waitForTimeout(300);await p.click('[data-set=notify]');await p.waitForTimeout(300);
+const perm=await p.evaluate(()=>Notification.permission);const txt=await p.textContent('#spane');ok('settings shows real permission state',perm==='granted'?/مفعّلة/.test(txt):perm==='denied'?/مرفوضة/.test(txt):/لم تُفعّل/.test(txt),perm);
+await p.screenshot({path:OUT+'s-notify.png'});
+console.log(res.join('\n'));console.log('ERR',errs);await b.close()})();

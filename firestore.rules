@@ -2,41 +2,78 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    function hasEmail() { return request.auth.token.email != null; }
     function myEmail() { return request.auth.token.email.lower(); }
+    function me() { return request.auth.uid; }
 
     // بيانات كل مستخدم: لا يقرؤها ولا يكتبها إلا صاحبها
     match /users/{uid}/{document=**} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
+      allow read, write: if signedIn() && me() == uid;
     }
 
     // مساحة العائلة المشتركة
     match /spaces/{sid} {
-      allow read: if signedIn() && (request.auth.uid in resource.data.members
-                    || (request.auth.token.email != null && myEmail() in resource.data.emails));
-      allow create: if signedIn()
-                    && request.resource.data.owner == request.auth.uid
-                    && request.resource.data.members == [request.auth.uid];
-      // المالك يعدّل الاسم والدعوات والأعضاء
-      allow update: if signedIn() && resource.data.owner == request.auth.uid
-                    && request.resource.data.owner == resource.data.owner;
-      // المدعو ينضم بإضافة نفسه فقط
-      allow update: if signedIn() && request.auth.token.email != null
-                    && myEmail() in resource.data.emails
-                    && !(request.auth.uid in resource.data.members)
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'names'])
-                    && request.resource.data.members.toSet().difference(resource.data.members.toSet()) == [request.auth.uid].toSet()
-                    && resource.data.members.toSet().difference(request.resource.data.members.toSet()).size() == 0;
-      // العضو يغادر بإزالة نفسه فقط
-      allow update: if signedIn() && request.auth.uid in resource.data.members
-                    && resource.data.owner != request.auth.uid
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'emails'])
-                    && !(request.auth.uid in request.resource.data.members)
-                    && resource.data.members.toSet().difference(request.resource.data.members.toSet()) == [request.auth.uid].toSet();
-      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+      function before() { return resource.data; }
+      function after() { return request.resource.data; }
+      function changed() { return after().diff(before()).affectedKeys(); }
+      function namesChanged() { return after().get('names', {}).diff(before().get('names', {})).affectedKeys(); }
+      // قائمة الأعضاء بعد التعديل = القديمة ناقصاً العضو الحالي فقط
+      function membersMinusMe() {
+        return after().members.toSet() == before().members.toSet().difference([me()].toSet())
+          && after().members.size() == before().members.size() - 1;
+      }
+      // الدعوات بعد التعديل = القديمة كما هي، أو ناقصاً بريد العضو الحالي فقط
+      function emailsMinusMine() {
+        return !('emails' in changed())
+          || (hasEmail() && after().emails.toSet() == before().emails.toSet().difference([myEmail()].toSet()));
+      }
 
+      allow read: if signedIn() && (me() in before().members
+                    || (hasEmail() && myEmail() in before().emails));
+      allow create: if signedIn()
+                    && after().owner == me()
+                    && after().members == [me()];
+      // المالك يعدّل الاسم والدعوات والأعضاء
+      allow update: if signedIn() && before().owner == me()
+                    && after().owner == before().owner;
+      // المدعو ينضم بإضافة نفسه فقط، ويكتب اسمه هو فقط
+      allow update: if signedIn() && hasEmail()
+                    && myEmail() in before().emails
+                    && !(me() in before().members)
+                    && changed().hasOnly(['members', 'names'])
+                    && after().members.toSet().difference(before().members.toSet()) == [me()].toSet()
+                    && before().members.toSet().difference(after().members.toSet()).size() == 0
+                    && namesChanged().hasOnly([me()]);
+      // العضو يغادر بإزالة نفسه فقط، ولا يضيف أحداً ولا يغيّر دعوات غيره
+      allow update: if signedIn() && me() in before().members
+                    && before().owner != me()
+                    && changed().hasOnly(['members', 'emails'])
+                    && membersMinusMe()
+                    && emailsMinusMine();
+      // العضو يحدّث اسمه الظاهر فقط
+      allow update: if signedIn() && me() in before().members
+                    && changed().hasOnly(['names'])
+                    && namesChanged().hasOnly([me()]);
+      allow delete: if signedIn() && before().owner == me();
+
+      // عناصر المساحة: كل عضو يقرأ ويضيف ويعدّل (المساحة تعاونية)
+      // الحذف النهائي لمنشئ العنصر أو مالك المساحة، أو لعنصر نُقل إلى المحذوفات
       match /items/{item} {
-        allow read, write: if signedIn()
-          && request.auth.uid in get(/databases/$(database)/documents/spaces/$(sid)).data.members;
+        function space() { return get(/databases/$(database)/documents/spaces/$(sid)).data; }
+        function isMember() { return signedIn() && me() in space().members; }
+        function creatorOf(d) { return d.get('cby', null); }
+        allow read: if isMember();
+        allow create: if isMember()
+                      && item.matches('[tn]_.+')
+                      && request.resource.data.get('scope', '') == 'family'
+                      && creatorOf(request.resource.data) in [null, me()];
+        allow update: if isMember()
+                      && request.resource.data.get('scope', '') == 'family'
+                      && creatorOf(request.resource.data) == creatorOf(resource.data);
+        allow delete: if isMember()
+                      && (space().owner == me()
+                          || creatorOf(resource.data) == me()
+                          || resource.data.get('deleted', null) != null);
       }
     }
   }

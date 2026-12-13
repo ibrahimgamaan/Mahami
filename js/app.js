@@ -138,10 +138,24 @@ export function render(){
     else{UI.forceNote=false;el.innerHTML=noteEditorHtml(S.n[info.note]);bindNoteEditor(el,info.note)}}
   else if(v.startsWith('p-'))el.innerHTML=projectHtml(info.pid);
   else{const lay=info.board?(ui.layout[v]||'list'):'list';el.innerHTML=lay==='board'?boardHtml(v,info.pid):listHtml(v)}
-  {const nav=v.startsWith('p-')?el.querySelector(':scope > nav.tabs'):null;$('#vtabs').replaceChildren(...(nav?[nav]:[]))}
+  {const nav=v.startsWith('p-')?el.querySelector(':scope > nav.tabs'):null;if(nav)$('#vtabs').replaceChildren(nav);else $('#vtabs').innerHTML=groupTabs(v)}
   renderBnav();renderSelbar();
   if(openId&&!S.t[openId])closeDetail();
   else if(openId&&!$('#detail')?.contains(document.activeElement))renderDetail();
+}
+/* شاشات متقاربة تُعرض كتبويبات لشاشة واحدة: المهام (كل/الشركة/العامة) والتقويم (التقويم/المجدولة).
+   تبقى روابط كل شاشة كما هي، والتبويب يوضّح الفرق بين النطاقات */
+const GROUPS=[['all','company','general'],['cal','planned']];
+const groupOf=v=>GROUPS.find(g=>g.includes(v));
+function groupTabs(v){
+  const g=groupOf(v);if(!g)return '';const A=openTasks();
+  const n={all:counts().open,company:A.filter(t=>t.scope==='company').length,general:A.filter(isMulti).length,planned:A.filter(t=>t.due&&t.scope!=='family').length};
+  const nm={cal:'التقويم',planned:'المجدولة',all:'كل المهام'};
+  const hint={all:'كل المهام المفتوحة في الشركة والمشاريع وحياتك الشخصية والعائلة.',
+    company:'مهام العمل التي لا تتبع مشروعاً بعينه، مثل الإدارة والاجتماعات العامة.',
+    general:'مهام تخص عدة مشاريع أو «'+L('all')+'» معاً، وتُنجز لكل مشروع على حدة أو مرة واحدة للجميع.',
+    planned:'كل المهام التي لها تاريخ، مرتبة حسب الموعد.'}[v];
+  return `<nav class="tabs gtabs" aria-label="${g[0]==='all'?'شاشات المهام':'التقويم والمجدولة'}">${g.map(k=>`<a href="#${k}" class="${k===v?'on':''}" ${k===v?'aria-current="page"':''}>${esc(nm[k]||L(k))}${n[k]?` <span class="tn">${n[k]}</span>`:''}</a>`).join('')}</nav>${hint?`<p class="note ghint">${esc(hint)}</p>`:''}`;
 }
 function subHtml(v,info){
   const c=counts(),s=[];
@@ -187,6 +201,7 @@ ${ppl.length?`<select class="fsel ${F.per?'on':''}" id="fper" aria-label="الش
 function emptyMsg(v){
   return{today:'لا شيء متأخر أو مستحق اليوم. يوم هادئ.',planned:'لا توجد مهام لها موعد.',done:'لا توجد مهام منجزة بعد.',all:'لا توجد مهام مفتوحة.',archive:'الأرشيف فارغ.',trash:'سلة المحذوفات فارغة.'}[v]||'لا توجد مهام هنا.';
 }
+const PAGE=100,moreRows={};
 function listHtml(v){
   const {secs,done,doneH,pid}=sectionsFor(v);let h='',total=0;
   const hideEmpty=['today','all','planned','done','general'].includes(v)||v.startsWith('p-');
@@ -194,7 +209,9 @@ function listHtml(v){
     let ts=s.ts.filter(t=>match(t,pid||s.pid));if(!ts.length&&(hideEmpty&&!(s.k==='own'&&!secs.slice(1).some(x=>x.ts.length))))continue;
     if(!s.keep)ts=sortT(ts);total+=ts.length;
     const nod=s.nodrag||ui.sort!=='manual'||v==='trash'||v==='archive';
-    h+=`<div class="sec"><h2 class="${s.hot?'hot':''}">${s.dot?`<span class="dot" style="background:${esc(s.dot)}"></span>`:''}${esc(s.h)} <span class="c">${ts.length}</span></h2>${ts.length?`<div class="list" data-drop="${esc(s.k)}"${nod?' data-nodrag="1"':''}>${ts.map(t=>rowHtml(t,pid||s.pid,{nodrag:nod})).join('')}</div>`:`<div class="list"><div class="empty">لا توجد مهام هنا. أضف من الشريط${isPhone()?' بالأسفل':' بالأعلى'}.</div></div>`}</div>`;
+    /* عرض تدريجي: أول ١٠٠ صف في كل قسم، والباقي بزر «عرض المزيد» حتى لا يبطؤ الجوال مع آلاف المهام */
+    const mk=v+'|'+s.k,lim=moreRows[mk]||PAGE,shown=ts.length>lim?ts.slice(0,lim):ts;
+    h+=`<div class="sec"><h2 class="${s.hot?'hot':''}">${s.dot?`<span class="dot" style="background:${esc(s.dot)}"></span>`:''}${esc(s.h)} <span class="c">${ts.length}</span></h2>${ts.length?`<div class="list" data-drop="${esc(s.k)}"${nod||shown!==ts?' data-nodrag="1"':''}>${shown.map(t=>rowHtml(t,pid||s.pid,{nodrag:nod||shown!==ts})).join('')}</div>${shown!==ts?`<button class="morebtn" data-act="morerows" data-v="${esc(mk)}">${ic('chev')}عرض ${Math.min(PAGE*2,ts.length-lim)} أخرى من ${ts.length-lim} متبقية</button>`:''}`:`<div class="list"><div class="empty">لا توجد مهام هنا. أضف من الشريط${isPhone()?' بالأسفل':' بالأعلى'}.</div></div>`}</div>`;
   }
   if(!total&&(hideEmpty||v==='trash'||v==='archive'))h=`<div class="empty">${ic(v==='trash'?'trash':v==='done'?'check':v==='archive'?'archive':'sun')}${fActive()?'لا توجد نتائج مطابقة للفلاتر.':emptyMsg(v)}</div>`;
   if(v==='trash'&&total)h=`<div class="btns" style="margin-top:10px"><button class="btn sm del" data-act="emptytrash">${ic('trash')}تفريغ المحذوفات</button></div>`+h;
@@ -217,10 +234,11 @@ function boardHtml(v,pid){
 }
 
 /* ---------- نظرة عامة ---------- */
-export const DASH=[['today','مهام اليوم'],['late','المتأخرة'],['high','أولوية عالية'],['next','القادمة'],['wait','بانتظار الآخرين'],['appt','مواعيد قريبة'],['family','العائلة'],['projects','المشاريع'],['notes','آخر الملاحظات']];
+export const DASH=[['late','المتأخرة'],['today','مهام اليوم'],['wait','بانتظار الآخرين'],['appt','مواعيد قريبة'],['projects','المشاريع النشطة'],['high','أولوية عالية'],['next','القادمة'],['family','العائلة'],['notes','آخر الملاحظات']];
 export const dashCfg=()=>{const c=S.meta.dash||{};const order=(c.order||[]).filter(k=>DASH.some(d=>d[0]===k));for(const[k]of DASH)if(!order.includes(k))order.push(k);return{order,hidden:c.hidden||[]}};
 function homeHtml(){
   const T=today(),O=openTasks(),c=counts();
+  const apptN=O.filter(t=>t.due&&t.due>=T&&t.due<=addD(T,7)&&(t.type==='appt'||t.time)).length;
   const wk=Date.now()-7*864e5;const doneW=allTasks().filter(t=>live(t)&&isDone(t)&&(t.doneAt||0)>=wk).length;
   const h=new Date().getHours();const hi=h<12?'صباح الخير':h<18?'مساء الخير':'مساء النور';
   const nm=(S.meta?.nick||'').trim()||(store.user?.displayName||'').split(' ')[0];
@@ -235,16 +253,24 @@ function homeHtml(){
     appt:()=>({h:'مواعيد قريبة',i:'clock',to:'cal',b:list(byDue(O.filter(t=>t.due&&t.due>T&&t.due<=addD(T,14)&&(t.type==='appt'||t.time))),5,{e:'لا مواعيد بعد اليوم خلال أسبوعين.'})}),
     family:()=>{const f=O.filter(t=>t.scope==='family');const lists=allNotes().filter(n=>liveN(n)&&n.scope==='family'&&n.kind==='list');const left=lists.reduce((a,n)=>a+(n.items||[]).filter(i=>!i.d).length,0);
       return{h:L('family'),i:'home',to:'family',b:list(byDue(f.filter(t=>t.due)).concat(f.filter(t=>!t.due)),4,{e:'لا مهام عائلية مفتوحة.'})+(lists.length?`<div class="empty" style="padding:8px 14px">${ic('cart')} ${left} عنصر في قوائم التسوق</div>`:'')}},
-    projects:()=>{const nums=pnums();const ps=projects();return{h:L('projects'),i:'folder',to:'all',b:ps.length?`<div class="prj">${ps.slice(0,8).map(p=>{const A=allTasks().filter(t=>live(t)&&inProject(t,p.id));const d=A.filter(t=>doneIn(t,p.id)).length,n=A.filter(t=>t.status!=='cancelled').length,l=A.filter(t=>!doneIn(t,p.id)&&t.due&&t.due<T&&t.status!=='cancelled').length;
-      return `<a href="#p-${esc(p.id)}"><span class="dot" style="background:${esc(p.color)}"></span><span>${esc(p.name)} <small>#${nums[p.id]}</small></span><small>${n-d} مفتوحة${l?` · <b style="color:var(--bad)">${l} متأخرة</b>`:''}</small><div class="bar"><i style="width:${n?d/n*100:0}%"></i></div></a>`}).join('')}</div>`:`<div class="empty">لا مشاريع بعد. <button class="btn sm" data-act="newproj">مشروع جديد</button></div>`}},
+    projects:()=>{const nums=pnums();const all=projects();
+      /* المشاريع النشطة (أو قيد التخطيط) مرتبة: الأكثر تأخراً ثم الأكثر متبقياً */
+      const st=all.filter(p=>!['done','hold'].includes(p.status||'active')).map(p=>{const A=allTasks().filter(t=>live(t)&&inProject(t,p.id)&&t.status!=='cancelled');const d=A.filter(t=>doneIn(t,p.id)).length;const l=A.filter(t=>!doneIn(t,p.id)&&t.due&&t.due<T).length;return{p,n:A.length,d,l,left:A.length-d}}).sort((a,b)=>b.l-a.l||b.left-a.left);
+      const other=all.length-st.length;
+      return{h:'المشاريع النشطة',i:'folder',to:'all',hot:st.some(x=>x.l),b:st.length?`<div class="prj">${st.slice(0,8).map(({p,n,d,l,left})=>
+      `<a href="#p-${esc(p.id)}" aria-label="${esc(p.name)}: ${left} متبقية${l?'، '+l+' متأخرة':''}"><span class="dot" style="background:${esc(p.color)}"></span><span>${esc(p.name)} <small>#${nums[p.id]}</small></span><small>${l?`<b style="color:var(--bad)">${l} متأخرة</b> · `:''}${left} متبقية${n?' · '+Math.round(d/n*100)+'٪':''}</small><div class="bar"><i style="width:${n?d/n*100:0}%"></i></div></a>`).join('')}</div>${st.length>8||other?`<div class="empty" style="padding:8px 14px">${st.length>8?'و'+(st.length-8)+' مشروع آخر. ':''}${other?other+' مشروع متوقف أو مكتمل.':''}</div>`:''}`:all.length?'<div class="empty">لا مشاريع نشطة الآن.</div>':`<div class="empty">لا مشاريع بعد. <button class="btn sm" data-act="newproj">مشروع جديد</button></div>`}},
     notes:()=>{const ns=allNotes().filter(liveN).sort((a,b)=>(b.pinned-a.pinned)||(b.updatedAt||0)-(a.updatedAt||0)).slice(0,4);return{h:'آخر الملاحظات',i:'note',to:'notes',b:ns.length?`<div class="mini-n">${ns.map(n=>`<button data-act="opennote" data-id="${esc(n.id)}"><b>${n.pinned?'📌 ':''}${esc(n.title||'بلا عنوان')}</b><span>${esc(noteText({html:n.html,items:n.items}).trim().slice(0,120)||'—')}</span></button>`).join('')}</div>`:`<div class="empty">لا ملاحظات بعد. بدّل الشريط إلى «ملاحظة» لتسجيل فكرة.</div>`}}
   };
   const cfg=dashCfg();
   const panels=cfg.order.filter(k=>!cfg.hidden.includes(k)).map(k=>{const x=P[k]();return `<section class="panel ${x.hot?'hot':''}" data-dash="${k}"><header><h3>${ic(x.i)}${esc(x.h)}</h3><a href="#${x.to}">عرض الكل</a></header>${x.b}</section>`}).join('');
   return `<div class="greet"><h2>${hi}${nm?' يا '+esc(nm):''}</h2><span class="mut small">${esc(fFull.format(new Date()))}</span></div>
-<div class="kpis"><a class="kpi ${c.late?'hot':''}" href="#today"><b>${c.late}</b><span>متأخرة</span></a><a class="kpi" href="#today"><b>${c.tod}</b><span>مستحقة اليوم</span></a><a class="kpi warn" href="#all" data-act="kpiwait"><b>${c.wait}</b><span>${esc(L('waiting'))}</span></a><a class="kpi ok" href="#review"><b>${doneW}</b><span>أُنجزت هذا الأسبوع</span></a></div>
+<div class="kpis"><a class="kpi ${c.late?'hot':''}" href="#today"><b>${c.late}</b><span>متأخرة</span></a><a class="kpi" href="#today"><b>${c.tod}</b><span>مستحقة اليوم</span></a><a class="kpi warn" href="#all" data-act="kpiwait"><b>${c.wait}</b><span>${esc(L('waiting'))}</span></a><a class="kpi" href="#cal"><b>${apptN}</b><span>مواعيد خلال ٧ أيام</span></a></div>
+<a class="kmini" href="#review">${ic('check')}<span>أنجزت ${esc(tasksN(doneW))} هذا الأسبوع</span><span class="mut">المراجعة الأسبوعية ‹</span></a>
 <div class="dash">${panels||'<div class="empty">كل الأقسام مخفية. اضغط زر التخصيص بالأعلى.</div>'}</div>`;
 }
+
+/* حفظ حالة أقسام التفاصيل (مفتوحة/مطوية) */
+document.addEventListener('toggle',e=>{const d=e.target;if(d.matches?.('details.dsec')){ui.dOpen={...(ui.dOpen||{}),[d.dataset.ds]:d.open};saveUi()}},true);
 
 /* ---------- صفحة المشروع ---------- */
 function projectHtml(pid){
@@ -312,8 +338,8 @@ function renderSide(){
   const c=counts(),A=openTasks();
   const n={home:'',today:c.late+c.tod||'',planned:A.filter(t=>t.due&&t.scope!=='family').length||'',all:c.open||'',
     company:A.filter(t=>t.scope==='company').length||'',general:A.filter(isMulti).length||'',personal:A.filter(t=>t.scope==='personal').length||'',family:A.filter(t=>t.scope==='family').length||'',notes:allNotes().filter(liveN).length||''};
-  const a=k=>`<a href="#${k}" class="${ui.view===k?'on':''}">${ic(VIEWS[k][1])}${esc(vName(k))}<span class="n ${k==='today'&&c.late?'hot':''}">${n[k]??''}</span></a>`;
-  $('#nav').innerHTML=['home','today','planned','cal','all','notes'].map(a).join('')+`<div class="shead"><span>العمل</span></div>`+['company','general'].map(a).join('');
+  const a=k=>`<a href="#${k}" class="${ui.view===k||groupOf(ui.view)?.[0]===k?'on':''}">${ic(VIEWS[k][1])}${esc(vName(k))}<span class="n ${k==='today'&&c.late?'hot':''}">${n[k]??''}</span></a>`;
+  $('#nav').innerHTML=['home','today','cal','all','notes'].map(a).join('');
   const nums=pnums();const ps=projects(true);const act=ps.filter(p=>!p.archived),arc=ps.filter(p=>p.archived);
   const pl=p=>{const o=allTasks().filter(t=>live(t)&&inProject(t,p.id)&&!doneIn(t,p.id)&&t.status!=='cancelled').length;return `<div class="pitem" data-id="${esc(p.id)}"><button class="grip" data-grip aria-label="اسحب لترتيب المشروع" tabindex="-1">${ic('grip')}</button><a href="#p-${esc(p.id)}" class="plink ${ui.view==='p-'+p.id?'on':''}"><span class="dot" style="background:${esc(p.color)}"></span><span class="pn">${nums[p.id]}</span><span>${esc(p.name)}</span><span class="n">${o||''}</span></a></div>`};
   $('#plist').innerHTML=`<div data-drop="projects" data-kind="p">${act.map(pl).join('')}</div>`+(act.length?'':'<p class="note" style="padding:0 12px;margin:4px 0">أضف أول مشروع بزر الإضافة.</p>')+(arc.length?`<details><summary class="shead" style="cursor:pointer">المؤرشفة (${arc.length})</summary><div data-nodrag="1">${arc.map(pl).join('')}</div></details>`:'');
@@ -327,9 +353,10 @@ function renderSync(){
   const d=$('#syncDot'),t=$('#syncTxt');if(!d)return;
   let cls='sd',x='';
   if(store.mode==='db'){
-    if(store.err){cls+=' bad';x='تعذر الحفظ'}
+    if(store.err){cls+=' bad';x='تعذر الحفظ'+(store.failed.length?' · '+store.failed.length:'')}
     else if(!navigator.onLine){cls+=' off';x=store.pend?'غير متصل · '+store.pend+' تعديل ينتظر':'غير متصل · يعمل محلياً'}
     else if(store.pend){cls+=' busy';x='جارٍ المزامنة…'}
+    else if(store.unsent){cls+=' busy';x='تعديلات بانتظار الإرسال'}
     else if(!store.ready){cls+=' busy';x='جارٍ الاتصال…'}
     else{cls+=' ok';x='متزامن'+(store.lastSync?' · '+fTime(new Date(store.lastSync).toTimeString().slice(0,5)):'')}
   }else if(store.mode==='signedout'){x='لم تسجل الدخول'}else{cls+=' busy';x='جارٍ التحميل…'}
@@ -361,6 +388,9 @@ function renderDetail(){
   const P=people();
   const remOpts=[[0,'عند الموعد'],[10,'قبل ١٠ دقائق'],[30,'قبل ٣٠ دقيقة'],[60,'قبل ساعة'],[1440,'قبل يوم'],[-60,'بعد ساعة من التأخير'],[-1440,'بعد يوم من التأخير']];
   const rem=t.rem||[];
+  const moreSum=[t.owner&&person(t.owner)?'المسؤول: '+person(t.owner).name:'',(t.ppl||[]).length?(t.ppl.length+' أشخاص'):'',(t.appr||[]).length?'اعتماد '+t.appr.filter(a=>a.ok).length+'/'+t.appr.length:'',t.start?'تبدأ '+fDMs.format(parseD(t.start)):'',t.type==='appt'?'موعد':'',t.sec||'',(t.links||[]).length?(t.links.length+' روابط'):''].filter(Boolean).join(' · ')||'البداية، المسؤول، الأشخاص، الاعتماد، الروابط';
+  const advSum=[t.rep?repText(t):'',rem.length?(rem.length===1?'تذكير':rem.length+' تذكيرات'):''].filter(Boolean).join(' · ')||'التكرار، التذكيرات، سجل النشاط';
+  const SCOPE_HINT={company:'مهمة عمل لا تتبع مشروعاً بعينه.',all:'تخص كل المشاريع الحالية، وتظهر في صفحة كل مشروع.',some:'تخص مشروعاً واحداً أو عدة مشاريع تختارها.',personal:'خاصة بك، ولا تظهر ضمن مهام العمل.',family:'تظهر لأعضاء مساحة العائلة'+(store.fam?'.':' بعد إنشائها.')};
   const html=`<aside class="detail dwrap" id="detail" aria-label="تفاصيل المهمة">
 <div class="dh"><div class="grow">${scopeChip(t)}${openPid&&multi?`<span class="chip">ضمن ${esc(pname(openPid))}</span>`:''}${t.deleted?'<span class="chip late">في المحذوفات</span>':t.archived?'<span class="chip">مؤرشفة</span>':''}</div>
 <button class="icb" data-act="dmenu" aria-label="المزيد" title="المزيد">${ic('more')}</button><button class="icb" data-act="close" aria-label="إغلاق" title="إغلاق (Esc)">${ic('x')}</button></div>
@@ -371,13 +401,17 @@ ${t.rep||t.ser?`<div class="recbar"><span>${ic('rep')} مهمة متكررة. ا
 ${st==='waiting'?`<div class="fld"><label for="dWait">بانتظار من؟</label><input class="inp" id="dWait" value="${esc(t.waitFor)}" placeholder="مثلاً: الاستشاري، المالية" list="pplList"></div>`:''}
 <div class="fld"><span class="lb">الأولوية</span><div class="opts">${[4,3,2,1,0].map(p=>`<button class="opt ${pri(t)===p?'on':''}" data-act="dpri" data-v="${p}">${p>=1?`<span class="dot" style="background:${PRI_C[p]}"></span>`:''}${esc(PRI(p))}</button>`).join('')}</div></div>
 <div class="fld"><span class="lb">موعد سريع</span><div class="opts">${[[today(),'اليوم'],[addD(today(),1),'غداً'],[addD(weekStart(today()),7),'الأسبوع القادم']].map(([d,x])=>`<button class="opt ${t.due===d?'on':''}" data-act="dquick" data-v="${d}">${x}</button>`).join('')}${t.due?`<button class="opt" data-act="dquick" data-v="">بلا موعد</button>`:''}</div></div>
-<div class="fld grid2"><div><label for="dDue">الاستحقاق</label><input class="inp" type="date" id="dDue" value="${esc(t.due)}"></div><div><label for="dTime">الوقت</label><input class="inp" type="time" id="dTime" value="${esc(t.time)}"></div>
-<div><label for="dStart">تاريخ البداية</label><input class="inp" type="date" id="dStart" value="${esc(t.start||'')}"></div><div><label for="dType">النوع</label><select class="inp" id="dType"><option value="task" ${t.type!=='appt'?'selected':''}>مهمة</option><option value="appt" ${t.type==='appt'?'selected':''}>موعد</option></select></div></div>
+<div class="fld grid2"><div><label for="dDue">الاستحقاق</label><input class="inp" type="date" id="dDue" value="${esc(t.due)}"></div><div><label for="dTime">الوقت</label><input class="inp" type="time" id="dTime" value="${esc(t.time)}"></div></div>
 <div class="fld"><span class="lb">النطاق</span><div class="opts">
-${[['company','co',L('company')],['all','stack',L('all')],['some','folder','مشاريع محددة'],['personal','user',L('personal')],['family','home',L('family')]].map(([k,i,x])=>`<button class="opt ${scope===k?'on':''}" data-act="dscope" data-v="${k}">${ic(i)}${esc(x)}</button>`).join('')}</div></div>
+${[['company','co',L('company')],['all','stack',L('all')],['some','folder','مشاريع محددة'],['personal','user',L('personal')],['family','home',L('family')]].map(([k,i,x])=>`<button class="opt ${scope===k?'on':''}" data-act="dscope" data-v="${k}">${ic(i)}${esc(x)}</button>`).join('')}</div><p class="note" style="margin:6px 0 0">${esc(SCOPE_HINT[scope])}</p></div>
 ${scope==='some'?`<div class="fld"><span class="lb">المشروع أو المشاريع</span><div class="plist">${allP.map(p=>`<label class="prow"><input type="checkbox" data-act="dpick" value="${esc(p.id)}" ${(t.pids||[]).includes(p.id)?'checked':''}><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)}<span class="pc">#${nums[p.id]}</span></label>`).join('')||'<p class="note" style="padding:8px">لا توجد مشاريع بعد.</p>'}</div></div>`:''}
 ${multi?`<div class="fld"><span class="lb">طريقة الإنجاز</span><div class="opts"><button class="opt ${t.mode!=='once'?'on':''}" data-act="dmode" data-v="each">منفصل لكل مشروع</button><button class="opt ${t.mode==='once'?'on':''}" data-act="dmode" data-v="once">مرة واحدة للجميع</button></div></div>`:''}
 ${each?`<div class="fld"><span class="lb">الإنجاز في كل مشروع: ${ps.filter(p=>t.doneP?.[p]).length} من ${ps.length}</span><div class="bar" style="margin-bottom:8px"><i style="width:${ps.length?ps.filter(p=>t.doneP?.[p]).length/ps.length*100:0}%"></i></div><div class="plist">${ps.map(p=>`<label class="prow"><input type="checkbox" data-act="dpdone" value="${esc(p)}" ${t.doneP?.[p]?'checked':''}><span class="dot" style="background:${esc(S.p[p].color)}"></span>${esc(pname(p))}</label>`).join('')}</div></div>`:''}
+<div class="fld"><span class="lb">الخطوات</span><div>${(t.steps||[]).map(s=>`<div class="step ${s.d?'sd':''}"><input type="checkbox" data-act="sdone" data-s="${esc(s.id)}" ${s.d?'checked':''} aria-label="إنجاز الخطوة"><input type="text" data-s="${esc(s.id)}" class="stxt" value="${esc(s.t)}" aria-label="نص الخطوة"><button class="icb" data-act="sdel" data-s="${esc(s.id)}" aria-label="حذف الخطوة">${ic('x')}</button></div>`).join('')}
+<div class="step"><span class="icb">${ic('plus')}</span><input type="text" id="dStep" placeholder="أضف خطوة ثم إدخال" enterkeyhint="done"></div></div></div>
+<div class="fld"><label for="dNotes">الوصف والملاحظات</label><textarea class="inp" id="dNotes" placeholder="تفاصيل، أرقام تواصل…">${esc(t.notes)}</textarea></div>
+<details class="dsec" data-ds="more" ${ui.dOpen?.more?'open':''}><summary><b>تفاصيل إضافية</b><span class="mut">${esc(moreSum)}</span></summary>
+<div class="fld grid2"><div><label for="dStart">تاريخ البداية</label><input class="inp" type="date" id="dStart" value="${esc(t.start||'')}"></div><div><label for="dType">النوع</label><select class="inp" id="dType"><option value="task" ${t.type!=='appt'?'selected':''}>مهمة</option><option value="appt" ${t.type==='appt'?'selected':''}>موعد</option></select></div></div>
 ${scope==='some'&&ps.length===1?`<div class="fld"><label for="dSec">القسم داخل المشروع</label><input class="inp" id="dSec" value="${esc(t.sec||'')}" placeholder="مثلاً: التصميم، التراخيص، التنفيذ" list="secList"><datalist id="secList">${[...new Set(allTasks().filter(x=>inProject(x,ps[0])&&x.sec).map(x=>x.sec))].map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div>`:''}
 <div class="fld grid2"><div><label for="dOwner">المسؤول</label><select class="inp" id="dOwner"><option value="">—</option>${P.map(p=>`<option value="${esc(p.id)}" ${t.owner===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
 <div><label for="dPerson">إضافة شخص</label><input class="inp" id="dPerson" placeholder="اسم ثم إدخال" enterkeyhint="done" list="pplList"></div></div>
@@ -386,6 +420,10 @@ ${(t.ppl||[]).length?`<div class="fld"><span class="lb">أشخاص مرتبطو�
 ${!(t.appr||[]).length&&!P.length?'':`<div class="fld"><span class="lb">الاعتماد من${(t.appr||[]).length?' · '+(t.appr||[]).filter(a=>a.ok&&person(a.id)).length+' من '+(t.appr||[]).filter(a=>person(a.id)).length:''}</span>
 <div class="opts">${(t.appr||[]).map(a=>{const p=person(a.id);return p?`<span class="apr ${a.ok?'ok':''}"><button data-act="aok" data-v="${esc(a.id)}" aria-label="${a.ok?'إلغاء الاعتماد':'تم الاعتماد'}">${a.ok?ic('check'):'<i class="ci"></i>'}${esc(p.name)}</button><button data-act="arm" data-v="${esc(a.id)}" aria-label="إزالة">${ic('x')}</button></span>`:''}).join('')}
 ${P.filter(p=>!(t.appr||[]).some(a=>a.id===p.id)).slice(0,8).map(p=>`<button class="opt" data-act="aadd" data-v="${esc(p.id)}">${ic('plus')}${esc(p.name)}</button>`).join('')}</div></div>`}
+<div class="fld"><span class="lb">${ic('link')}الروابط والمرفقات</span>${(t.links||[]).map((l,i)=>`<div class="lnk">${ic('link')}<a href="${esc(l.u)}" target="_blank" rel="noopener noreferrer">${esc(l.n||l.u)}</a><button class="icb" data-act="lrm" data-v="${i}" aria-label="إزالة">${ic('x')}</button></div>`).join('')}
+<div class="mrow" style="margin-top:6px"><input class="inp" id="dLink" placeholder="الصق رابطاً (ملف على Drive، مستند، موقع)" dir="ltr" inputmode="url"><button class="btn sm" data-act="ladd">إضافة</button></div></div>
+</details>
+<details class="dsec" data-ds="adv" ${ui.dOpen?.adv?'open':''}><summary><b>خيارات متقدمة</b><span class="mut">${esc(advSum)}</span></summary>
 <div class="fld"><span class="lb">التكرار</span><div class="opts">${Object.entries(REP).map(([k,x])=>`<button class="opt ${(t.rep||'')===k?'on':''}" data-act="drep" data-v="${k}">${x}</button>`).join('')}</div>
 ${t.rep==='days'?`<div class="opts" style="margin-top:8px">${[6,0,1,2,3,4,5].map(d=>`<button class="opt ${(t.repDays||[]).includes(d)?'on':''}" data-act="drepday" data-v="${d}">${WDN[d]}</button>`).join('')}</div>`:''}
 ${t.rep==='every'?`<div class="mrow" style="margin-top:8px"><span>كل</span><input class="inp" type="number" min="1" max="365" id="dRepN" value="${t.repN||2}" style="max-width:90px"><select class="inp" id="dRepU" style="max-width:120px">${[['d','أيام'],['w','أسابيع'],['m','أشهر']].map(([k,x])=>`<option value="${k}" ${(t.repU||'d')===k?'selected':''}>${x}</option>`).join('')}</select></div>`:''}
@@ -393,12 +431,8 @@ ${t.rep?`<p class="note" style="margin:6px 0 0">${esc(repText(t))}. عند إن�
 <div class="fld"><span class="lb">${ic('bell')}التذكيرات ${t.due?'':'<span class="mut">(تحتاج تاريخاً)</span>'}</span><div class="opts">${remOpts.map(([m,x])=>`<button class="opt ${rem.includes(m)?'on':''}" data-act="drem" data-v="${m}">${x}</button>`).join('')}${rem.filter(m=>!remOpts.some(o=>o[0]===m)).map(m=>`<button class="opt on" data-act="drem" data-v="${m}">قبل ${m} دقيقة</button>`).join('')}<button class="opt" data-act="dremc">${ic('plus')}مخصص</button></div>
 ${rem.length?`<label class="tgl"><input type="checkbox" id="dRemEvery" ${t.remEvery?'checked':''}>كرر التذكير كل ساعة حتى الإنجاز</label>`:''}
 ${rem.length&&!(('Notification' in window)&&Notification.permission==='granted')?`<p class="note" style="margin:4px 0 0">الإشعارات غير مفعلة على هذا الجهاز. <a href="#settings" data-set="notify">فعّلها من الإعدادات</a>.</p>`:''}</div>
-<div class="fld"><span class="lb">الخطوات</span><div>${(t.steps||[]).map(s=>`<div class="step ${s.d?'sd':''}"><input type="checkbox" data-act="sdone" data-s="${esc(s.id)}" ${s.d?'checked':''} aria-label="إنجاز الخطوة"><input type="text" data-s="${esc(s.id)}" class="stxt" value="${esc(s.t)}" aria-label="نص الخطوة"><button class="icb" data-act="sdel" data-s="${esc(s.id)}" aria-label="حذف الخطوة">${ic('x')}</button></div>`).join('')}
-<div class="step"><span class="icb">${ic('plus')}</span><input type="text" id="dStep" placeholder="أضف خطوة ثم إدخال" enterkeyhint="done"></div></div></div>
-<div class="fld"><label for="dNotes">الوصف والملاحظات</label><textarea class="inp" id="dNotes" placeholder="تفاصيل، أرقام تواصل…">${esc(t.notes)}</textarea></div>
-<div class="fld"><span class="lb">${ic('link')}الروابط والمرفقات</span>${(t.links||[]).map((l,i)=>`<div class="lnk">${ic('link')}<a href="${esc(l.u)}" target="_blank" rel="noopener noreferrer">${esc(l.n||l.u)}</a><button class="icb" data-act="lrm" data-v="${i}" aria-label="إزالة">${ic('x')}</button></div>`).join('')}
-<div class="mrow" style="margin-top:6px"><input class="inp" id="dLink" placeholder="الصق رابطاً (ملف على Drive، مستند، موقع)" dir="ltr" inputmode="url"><button class="btn sm" data-act="ladd">إضافة</button></div></div>
 <div class="fld"><span class="lb">سجل النشاط</span><ul class="log">${[...(t.log||[])].reverse().slice(0,15).map(l=>`<li><span>${esc(l.x)}</span><time>${ago(l.at)}</time></li>`).join('')}</ul></div>
+</details>
 ${t.deleted||t.archived?`<div class="dfoot"><button class="btn sm" data-act="drestore">${ic('undo')}استعادة</button></div>`:''}
 </div></aside>`;
   const was=$('#detail');const sc=was?.scrollTop||0;const keep={};for(const k of ['dLink','dPerson','dStep'])keep[k]=$('#'+k)?.value||'';
@@ -557,6 +591,7 @@ document.addEventListener('click',e=>{
   if(act==='ftoggle'){ui.fOpen=!ui.fOpen;saveUi();render();return}
   if(act==='fclear'){Object.assign(F,{q:'',due:'all',pri:0,st:'all',per:'',pid:''});render();return}
   if(act==='savedf'){savedFilters(a);return}
+  if(act==='morerows'){const k=a.dataset.v;moreRows[k]=(moreRows[k]||PAGE)+PAGE*2;render();return}
   if(act==='dashcfg'){ui.setTab='dash';ui.setOpen=true;ui.setKeep=true;saveUi();location.hash='settings';return}
   if(act==='opennote'){location.hash='n-'+a.dataset.id;return}
   if(act==='newnote'){const n=newNote({scope:a.dataset.scope||'company',pids:a.dataset.pid?[a.dataset.pid]:[],kind:a.dataset.kind||'note'});location.hash='n-'+n.id;return}
@@ -686,15 +721,17 @@ function quickToTask(r){
     else if(r.tags.some(x=>x.pid)){o.scope='some';o.pids=[...new Set(r.tags.filter(x=>x.pid).map(x=>x.pid))];o.mode='each'}
     else{const s=r.tags.find(x=>x.scope);if(s){o.scope=s.scope;o.pids=[]}}
   }else if(r.forced){Object.assign(o,r.forced)}
-  if(r.due)o.due=r.due;if(r.time)o.time=r.time;if(r.pri)o.pri=r.pri;if(r.rep){o.rep=r.rep;if(r.repN){o.repN=r.repN;o.repU=r.repU}}if(r.type)o.type=r.type;
+  if(r.due)o.due=r.due;if(r.time)o.time=r.time;if(r.pri)o.pri=r.pri;if(r.rep){o.rep=r.rep;if(r.repN){o.repN=r.repN;o.repU=r.repU}if(r.repDays)o.repDays=r.repDays}if(r.type)o.type=r.type;
   if(r.time&&!o.rem)o.rem=S.meta.defRem===false?[]:[0];
   return o;
 }
-let qForced=null,qWarned='';
+let qForced=null,qWarned='',qAns={},qAsked='';
+const parseQ=v=>{const r=C.applyAnswers(parseQuick(v),qAns);r.forced=qForced;return r};
+const openAsks=r=>(r.ask||[]).filter(a=>!a.done);
 function preview(){
   const v=qIn.value.trim();if(!v){$('#qprev').innerHTML='';return}
   if(ui.qaMode==='note'){$('#qprev').innerHTML=`<span class="chip pill">${ic('note')}ملاحظة في ${esc(scopeText(viewDefaults())[2])}</span>`;return}
-  const r=parseQuick(v);r.forced=qForced;const o=quickToTask(r);const ch=[`<span class="chip pill">${scopeChip(o)}</span>`];
+  const r=parseQ(v);const o=quickToTask(r);const ch=[`<span class="chip pill">${scopeChip(o)}</span>`];
   if(o.type==='appt')ch.push(`<span class="chip pill">${ic('clock')}موعد</span>`);
   const dl=dueLabel(o);if(dl)ch.push(`<span class="chip pill ${dl.c}">${ic('cal')}${esc(dl.x)}</span>`);
   if(o.pri)ch.push(`<span class="chip pill p${o.pri}">${ic('flag')}${esc(PRI(o.pri))}</span>`);
@@ -703,9 +740,11 @@ function preview(){
   if(r.bad)ch.push(`<span class="chip pill late">لا يوجد مشروع «${esc(r.bad)}»</span>`);
   if(!r.tags.length&&!qForced)for(const s of r.sug.slice(0,3))ch.push(`<span class="chip pill sug" data-sug='${esc(JSON.stringify(s.pid?{scope:'some',pids:[s.pid]}:{scope:s.scope}))}'>هل تقصد ${esc(s.t)}؟</span>`);
   if(qForced)ch.push(`<button class="chip pill" data-unsug>${ic('x')}إلغاء الاقتراح</button>`);
+  /* أسئلة الالتباس: يختار المستخدم بدل التخمين الصامت */
+  for(const a of r.ask||[])ch.push(`<span class="chip pill ask ${a.done?'done':''}" role="group" aria-label="${esc(a.q)}">${a.done?'':`<b>${esc(a.q)}</b>`}${a.opts.map(x=>{const on=qAns[a.id]===JSON.stringify(x.v)||(!a.done&&a.def&&JSON.stringify(a.def)===JSON.stringify(x.v));return `<button type="button" class="${on?'on':''}" data-ans="${esc(a.id)}" data-v='${esc(JSON.stringify(x.v))}' aria-pressed="${on}">${esc(x.t)}</button>`}).join('')}</span>`);
   $('#qprev').innerHTML=ch.join('');
 }
-document.addEventListener('pointerdown',e=>{const s=e.target.closest('[data-sug]');if(s){e.preventDefault();qForced=JSON.parse(s.dataset.sug);preview();qIn.focus()}const u=e.target.closest('[data-unsug]');if(u){e.preventDefault();qForced=null;preview()}});
+document.addEventListener('pointerdown',e=>{const an=e.target.closest('[data-ans]');if(an){e.preventDefault();qAns={...qAns,[an.dataset.ans]:an.dataset.v};preview();qIn.focus();return}const s=e.target.closest('[data-sug]');if(s){e.preventDefault();qForced=JSON.parse(s.dataset.sug);preview();qIn.focus()}const u=e.target.closest('[data-unsug]');if(u){e.preventDefault();qForced=null;preview()}});
 let acItems=[],acIdx=0,acTok=null;
 function hideAc(){$('#ac').hidden=true;acItems=[];acTok=null;$('#qprev').style.visibility=''}
 function showAc(){
@@ -736,7 +775,7 @@ function pickAc(i){
   qIn.value=v.slice(0,acTok.start)+x.ins+' '+v.slice(acTok.end).replace(/^\s+/,'');const c=acTok.start+x.ins.length+1;qIn.focus();qIn.setSelectionRange(c,c);hideAc();preview();
 }
 $('#ac').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-ac]');if(!b)return;e.preventDefault();pickAc(+b.dataset.ac)});
-qIn.addEventListener('input',()=>{if(!qIn.value.trim())qForced=null;qWarned='';preview();showAc()});
+qIn.addEventListener('input',()=>{if(!qIn.value.trim()){qForced=null;qAns={}}qWarned='';preview();showAc()});
 qIn.addEventListener('keydown',e=>{
   if($('#ac').hidden||!acItems.length){if(e.key==='Escape'){hideAc();qIn.blur()}return}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();acIdx=(acIdx+(e.key==='ArrowDown'?1:-1)+acItems.length)%acItems.length;$$('#ac [data-ac]').forEach((b,i)=>b.classList.toggle('on',i===acIdx))}
@@ -748,11 +787,12 @@ qIn.addEventListener('blur',()=>setTimeout(hideAc,150));
 $('#qa').addEventListener('submit',e=>{
   e.preventDefault();const v=qIn.value.trim();if(!v)return;hideAc();
   if(ui.qaMode==='note'){const lines=v.split(/\n/);const d=viewDefaults();const n=newNote({title:lines[0].slice(0,120),html:'',scope:d.scope==='all'?'company':d.scope,pids:d.pids||[]});qIn.value='';preview();toast('حُفظت الملاحظة',()=>hardDrop('n',n.id),()=>{location.hash='n-'+n.id});return}
-  const r=parseQuick(v);r.forced=qForced;if(!r.title){toast('اكتب عنوان المهمة');return}
+  const r=parseQ(v);if(!r.title){toast('اكتب عنوان المهمة');return}
+  const pend=openAsks(r);if(pend.length&&qAsked!==v){qAsked=v;preview();toast(pend[0].q+' اختر من الشريط، أو اضغط إضافة مرة أخرى للحفظ كما هو.');return}
   if(r.bad&&qWarned!==v){qWarned=v;toast('لا يوجد مشروع «'+r.bad+'». اختر من القائمة، أو اضغط إضافة مرة أخرى للحفظ دون مشروع.');return}
   const o=quickToTask(r);if(o.scope==='some'&&!o.pids.length)o.scope='company';
   if(r.ppl){const ap=[];for(const x of r.ppl){const p=x.id?person(x.id):addPerson(x.name);if(p&&!ap.includes(p.id))ap.push(p.id)}o.ppl=ap;o.owner=ap[0]}
-  const t=newTask({...o,order:-Date.now()/1e3});qIn.value='';qForced=null;qWarned='';preview();
+  const t=newTask({...o,order:-Date.now()/1e3});qIn.value='';qForced=null;qWarned='';qAns={};qAsked='';preview();
   const shown=sectionsFor(ui.view).secs.some(s=>s.ts.some(x=>x.id===t.id))||ui.view==='home';
   toast((shown?'أُضيفت «'+t.title+'»':'أُضيفت إلى '+scopeText(t)[2]),()=>hardDrop('t',t.id),()=>openDetail(t.id,ui.view.startsWith('p-')?ui.view.slice(2):null));
 });

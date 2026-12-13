@@ -3,7 +3,7 @@ import {$,$$,esc,ic,nid,clone,S,ui,F,L,DEF_L,L_NAMES,saveUi,today,addD,addM,diff
   projects,pname,pnums,people,person,allTasks,live,pidsOf,isMulti,isDone,isClosed,isOpen,doneIn,inProject,isLate,pri,PRI,
   put,hardDrop,putMeta,edit,addLog,addPerson,newTask,REP,repText,occurrences,scopeText,scopeChip,dueLabel,parseQuick,norm,nd,
   newNote,editN,allNotes,liveN,noteText,PSTAT,COLORS,openTasks,normTask,ST_KEYS} from './core.js';
-import {store,updateFamName,login,logout,createFamily,inviteFamily,uninvite,leaveFamily,removeMember,wipeAll} from './store.js';
+import {store,updateFamName,canPurge,retryFailed,dropFailed,login,logout,createFamily,inviteFamily,uninvite,leaveFamily,removeMember,wipeAll} from './store.js';
 import {UI,toast,modal,confirmBox,promptBox,popMenu,rowHtml,sanitize,isPhone} from './ui.js';
 import {noteCard,DASH,dashCfg,sortT} from './app.js';
 
@@ -112,7 +112,7 @@ function flushNote(){
   const n=S.n[id];if(n.html===html&&n.title===title)return;
   editN(id,x=>{x.html=html;x.title=title},true);const s=$('#nSaved');if(s)s.textContent='حُفظت الآن';
 }
-addEventListener('hashchange',()=>{if(curNote&&!location.hash.startsWith('#n-'+curNote)){flushNote();const n=S.n[curNote];if(n&&!n.title&&!noteText(n).trim()&&!(n.items||[]).length)hardDrop('n',n.id);curNote=null}});
+addEventListener('hashchange',()=>{if(curNote&&!location.hash.startsWith('#n-'+curNote)){flushNote();const n=S.n[curNote];if(n&&!n.title&&!noteText(n).trim()&&!(n.items||[]).length&&canPurge(n))hardDrop('n',n.id);curNote=null}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNote()});
 addEventListener('pagehide',flushNote);
 export function refreshNote(id){
@@ -291,9 +291,11 @@ ${perm==='granted'?`<div class="btns"><button class="btn" data-sa="ntest">إرس
 <h3>كيف تعمل التذكيرات؟</h3><p class="note" style="margin:0">يرسل التطبيق التذكير من الجهاز نفسه، فيصل والتطبيق مفتوح أو يعمل في الخلفية. إذا أُغلق التطبيق تماماً يظهر التذكير الفائت فور فتحه خلال ٦ ساعات. التذكير المضمون والتطبيق مغلق يحتاج خادماً للإشعارات (Cloud Functions)، وهو يتطلب ترقية مشروع Firebase إلى خطة Blaze.</p>
 <p class="note" style="margin:0">على الآيفون تعمل الإشعارات فقط بعد تثبيت التطبيق على الشاشة الرئيسية.</p>`}
   if(k==='sync'){const s=store;return `<h2>المزامنة</h2>
-<dl class="facts"><dt>الحالة</dt><dd>${s.err?`<span class="status-bad">${esc(s.err)}</span>`:!navigator.onLine?'<span class="status-warn">غير متصل، والتعديلات محفوظة على الجهاز</span>':s.pend?'<span class="status-warn">جارٍ إرسال '+s.pend+' تعديل</span>':'<span class="status-ok">متزامن</span>'}</dd>
+<dl class="facts"><dt>الحالة</dt><dd>${s.err?`<span class="status-bad">${esc(s.err)}</span>`:!navigator.onLine?'<span class="status-warn">غير متصل، والتعديلات محفوظة على الجهاز</span>':s.pend?'<span class="status-warn">جارٍ إرسال '+s.pend+' تعديل</span>':s.unsent?'<span class="status-warn">تعديلات محفوظة على الجهاز بانتظار الإرسال</span>':'<span class="status-ok">متزامن</span>'}</dd>
 <dt>آخر مزامنة</dt><dd>${s.lastSync?ago(s.lastSync):'—'}</dd><dt>الحساب</dt><dd style="direction:ltr;text-align:right">${esc(s.user?.email||'')}</dd><dt>المحتوى</dt><dd>${projects(true).length} مشروع · ${tasksN(allTasks().length)} · ${allNotes().length} ملاحظة</dd>
 <dt>مساحة العائلة</dt><dd>${s.fam?esc(s.fam.name)+' (مشتركة)':s.spacesErr==='permission-denied'?'في حسابك فقط، والمشاركة تحتاج تحديث قواعد الحماية':'في حسابك فقط'}</dd></dl>
+${s.failed.length?`<h3 style="color:var(--bad)">تعديلات لم تُحفظ (${s.failed.length})</h3><p class="note" style="margin:0">رفضها الخادم فأُعيدت العناصر كما كانت. أعد المحاولة، أو انسخ التعديل قبل تجاهله.</p>
+<div class="plist" style="max-height:none">${s.failed.slice().reverse().map(f=>`<div class="mrow"><span style="flex:1">${esc(f.title||f.key)}<br><small class="note">${ago(f.at)} · ${esc(f.code||'')}</small></span><button class="btn sm" data-sa="fretry" data-v="${esc(f.key)}">إعادة المحاولة</button><button class="btn sm" data-sa="fcopy" data-v="${esc(f.key)}">${ic('copy')}نسخ</button><button class="icb" data-sa="fdrop" data-v="${esc(f.key)}" aria-label="تجاهل">${ic('x')}</button></div>`).join('')}</div>`:''}
 <h3>كيف تعمل؟</h3><p class="note" style="margin:0">كل تعديل يُحفظ فوراً على الجهاز ثم يُرسل لحسابك. بلا إنترنت يعمل التطبيق كاملاً، وتُرسل التعديلات بترتيبها عند عودة الاتصال. إذا عدّلت المهمة نفسها من جهازين يُحفظ آخر تعديل لكل خانة، فلا يضيع تعديل العنوان إن غيّرت التاريخ من الجهاز الآخر.</p>
 <div class="btns"><button class="btn" data-sa="reload">${ic('sync')}إعادة تحميل التطبيق</button></div>`}
   if(k==='privacy')return `<h2>الحساب والخصوصية</h2><p>مسجل الدخول باسم <b>${esc(store.user?.displayName||'')}</b> <span style="direction:ltr;display:inline-block">${esc(store.user?.email||'')}</span>.</p>
@@ -331,6 +333,9 @@ export function bindSettings(el){
     if(k==='nperm'){try{const r=await Notification.requestPermission();if(r==='granted'){toast('فُعّلت الإشعارات');notify('مهامي','ستصلك التذكيرات هنا','test')}}catch(x){}UI.render();return}
     if(k==='ntest'){const ok=await notify('مهامي: إشعار تجريبي','التذكيرات تعمل على هذا الجهاز','test');toast(ok?'أُرسل الإشعار':'تعذر الإرسال');return}
     if(k==='reload'){location.reload();return}
+    if(k==='fretry'){retryFailed(v);UI.render();toast('أُعيدت المحاولة');return}
+    if(k==='fdrop'){dropFailed(v);UI.render();return}
+    if(k==='fcopy'){const f=store.failed.find(x=>x.key===v);navigator.clipboard?.writeText(JSON.stringify(f?.data||{},null,1)).then(()=>toast('نُسخ'),()=>toast('تعذر النسخ'));return}
     if(k==='nick'){const v=($('#nickIn')?.value||'').trim().slice(0,40);putMeta({nick:v});if(store.fam&&store.user)updateFamName();UI.render();toast(v?'حُفظ الاسم':'سيُستخدم اسم حساب جوجل');return}
     if(k==='logout'){confirmBox('تسجيل الخروج؟','تبقى بياناتك محفوظة في حسابك، وتظهر عند الدخول مرة أخرى.','خروج',()=>logout());return}
     if(k==='wipe'){const m=modal({title:'حذف كل البيانات',body:`<p style="margin:0">اكتب <b>احذف</b> للتأكيد. لا يمكن التراجع.</p><input class="inp" id="wipeIn">`,foot:`<button class="btn del" data-y>حذف نهائي</button><button class="btn" data-n>إلغاء</button>`});
@@ -457,7 +462,7 @@ document.addEventListener('click',e=>{
     if(m==='n2t'){noteToTasks(nid2);return}
     if(m==='dup'){const c=newNote({...clone(n),id:nid(),title:(n.title||'')+' (نسخة)',createdAt:Date.now()});location.hash='n-'+c.id;return}
     if(m==='arch'){editN(nid2,x=>x.archived=Date.now());location.hash='notes';toast('أُرشفت الملاحظة',()=>editN(nid2,x=>delete x.archived));return}
-    if(m==='del'){const before=clone(n);curNote=null;hardDrop('n',nid2);location.hash='notes';toast('حُذفت الملاحظة',()=>put('n',before))}});return}
+    if(m==='del'){if(!canPurge(n)){toast('الملاحظة العائلية يحذفها منشئها أو مالك المساحة، ويمكنك أرشفتها');return}const before=clone(n);curNote=null;hardDrop('n',nid2);location.hash='notes';toast('حُذفت الملاحظة',()=>put('n',before))}});return}
 });
 document.addEventListener('input',e=>{if(e.target.id==='nq'){nFilter.q=e.target.value;const p=e.target.selectionStart;UI.render();const i=$('#nq');if(i){i.focus();i.setSelectionRange(p,p)}}});
 document.addEventListener('change',e=>{if(e.target.id==='nscope'){nFilter.scope=e.target.value;UI.render()}if(e.target.id==='ntag'){nFilter.tag=e.target.value;UI.render()}});

@@ -1,0 +1,18 @@
+{
+  "name": "mahami",
+  "private": true,
+  "type": "module",
+  "description": "مهامي: تطبيق ويب بدون أداة بناء. هذا الملف لتشغيل الاختبارات فقط.",
+  "scripts": {
+    "emu": "firebase emulators:start --only auth,firestore --project mahami-3bcf2",
+    "test:rules": "node --test tests/rules.test.mjs",
+    "test:unit": "node --test tests/core.test.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "test": "node --test tests/core.test.mjs tests/rules.test.mjs && node tests/e2e.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^11.10.0",
+    "firebase-tools": "^14.0.0"
+  }
+}
