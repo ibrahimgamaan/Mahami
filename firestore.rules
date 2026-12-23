@@ -5,10 +5,14 @@ service cloud.firestore {
     function hasEmail() { return request.auth.token.email != null; }
     function myEmail() { return request.auth.token.email.lower(); }
     function me() { return request.auth.uid; }
+    // إنشاء متأخر: جهاز لم يصله تأكيد الحفظ يعيد إرسال الإنشاء كاملاً (بعلامة _new)
+    // فوق عنصر عُدّل بعد إنشائه (أزال أول تعديل العلامة)، فيُرفض حتى لا يمحو التعديل
+    function lateCreate() { return '_new' in request.resource.data && !('_new' in resource.data); }
 
     // بيانات كل مستخدم: لا يقرؤها ولا يكتبها إلا صاحبها
     match /users/{uid}/{document=**} {
-      allow read, write: if signedIn() && me() == uid;
+      allow read, create, delete: if signedIn() && me() == uid;
+      allow update: if signedIn() && me() == uid && !lateCreate();
     }
 
     // مساحة العائلة المشتركة
@@ -35,7 +39,8 @@ service cloud.firestore {
                     && after().members == [me()];
       // المالك يعدّل الاسم والدعوات والأعضاء
       allow update: if signedIn() && before().owner == me()
-                    && after().owner == before().owner;
+                    && after().owner == before().owner
+                    && !lateCreate();
       // المدعو ينضم بإضافة نفسه فقط، ويكتب اسمه هو فقط
       allow update: if signedIn() && hasEmail()
                     && myEmail() in before().emails
@@ -67,7 +72,7 @@ service cloud.firestore {
                       && item.matches('[tn]_.+')
                       && request.resource.data.get('scope', '') == 'family'
                       && creatorOf(request.resource.data) in [null, me()];
-        allow update: if isMember()
+        allow update: if isMember() && !lateCreate()
                       && request.resource.data.get('scope', '') == 'family'
                       && creatorOf(request.resource.data) == creatorOf(resource.data);
         allow delete: if isMember()

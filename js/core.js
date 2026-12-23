@@ -83,9 +83,11 @@ export function normTask(t){
 export function addLog(t,x,extra){t.log=[...(t.log||[]),{at:Date.now(),x,...(extra||{})}].slice(-60)}
 
 /* الحفظ: كل تغيير يمر من هنا ثم يُرسل للمزامنة */
-export function put(k,o,noRender){const prev=S[k][o.id];o.updatedAt=Date.now();S[k][o.id]=o;IO.write(k,o,prev);if(!S.meta.started&&k!=='meta')putMeta({started:true});if(!noRender)IO.render()}
+/* وقت التعديل يتزايد دائماً: به تُعرف لقطة المزامنة الأقدم من تعديل محلي (انظر applySnap) */
+const stamp=prev=>Math.max(Date.now(),(prev?.updatedAt||0)+1);
+export function put(k,o,noRender){const prev=S[k][o.id];o.updatedAt=stamp(prev);S[k][o.id]=o;IO.write(k,o,prev);if(!S.meta.started&&k!=='meta')putMeta({started:true});if(!noRender)IO.render()}
 export function hardDrop(k,id){const prev=S[k][id];delete S[k][id];IO.write(k,null,prev,id);IO.render()}
-export function putMeta(m){const prev=S.meta;S.meta={...S.meta,...m};IO.write('meta',S.meta,prev)}
+export function putMeta(m){const prev=S.meta;S.meta={...S.meta,...m,updatedAt:stamp(prev)};IO.write('meta',S.meta,prev)}
 export function edit(id,fn,logx,noRender,extra){const old=S.t[id];if(!old)return;const t=clone(old);fn(t);if(logx)addLog(t,logx,extra);put('t',t,noRender);return t}
 export function editN(id,fn,noRender){const old=S.n[id];if(!old)return;const n=clone(old);fn(n);put('n',n,noRender);return n}
 export function addPerson(name){name=String(name||'').replace(/_/g,' ').trim();if(!name)return null;const ex=people().find(p=>norm(p.name)===norm(name));if(ex)return ex;const p={id:nid(),name};putMeta({people:[...people(),p]});return p}

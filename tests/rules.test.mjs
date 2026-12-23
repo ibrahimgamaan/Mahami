@@ -120,3 +120,25 @@ test('العضو المغادر يفقد الوصول للعناصر',async()=>{
   await assertFails(getDoc(doc(db(MEM),SP+'/items/t_a')));
   await assertFails(setDoc(doc(db(MEM),SP+'/items/t_z'),{id:'z',scope:'family',cby:'mem'}));
 });
+
+/* ---------- الإنشاء المتأخر (علامة _new) ---------- */
+for(const [name,path,base] of [['شخصي','users/mem/items/t_r',{id:'r',title:'أصل'}],['عائلي',SP+'/items/t_r',{id:'r',title:'أصل',scope:'family',cby:'mem'}]]){
+  test('إنشاء متأخر فوق عنصر '+name+' عُدّل يُرفض، والإعادة قبل أي تعديل مسموحة',async()=>{
+    const r=doc(db(MEM),path);
+    await assertSucceeds(setDoc(r,{...base,_new:1}));
+    await assertSucceeds(setDoc(r,{...base,_new:1}));
+    await assertSucceeds(updateDoc(r,{title:'معدّل',_new:deleteField()}));
+    await assertFails(setDoc(r,{...base,_new:1}));
+    await assertSucceeds(updateDoc(r,{title:'تعديل آخر',_new:deleteField()}));
+    /* النسخة السابقة من التطبيق لا تعرف العلامة، ويجب أن تستمر كتاباتها */
+    await assertSucceeds(setDoc(r,{title:'من نسخة قديمة'},{mergeFields:['title']}));
+    await assertSucceeds(setDoc(r,{...base,title:'كتابة كاملة قديمة'}));
+  });
+}
+test('إعادة إنشاء المساحة بعد دعوة الأعضاء تُرفض',async()=>{
+  const r=doc(db(OUT),'spaces/s2'),d={name:'ع',owner:'out',members:['out'],emails:['out@x.com'],names:{out:'م'},createdAt:1,_new:1};
+  await assertSucceeds(setDoc(r,d));
+  await assertSucceeds(updateDoc(r,{emails:arrayUnion('inv@x.com'),_new:deleteField()}));
+  await assertSucceeds(updateDoc(doc(db(INV),'spaces/s2'),{members:arrayUnion('inv'),'names.inv':'مدعو'}));
+  await assertFails(setDoc(r,d));
+});

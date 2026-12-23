@@ -11,7 +11,7 @@ const swipe=async(x0,y0,x1,y1,steps=10,peek)=>{let seen=null;
     if(peek&&i===Math.floor(steps/2))seen=await p.evaluate(()=>getComputedStyle(document.querySelector('#side')).transform)}
   await W(40);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await W(350);return seen};
 const isOpen=()=>p.evaluate(()=>document.querySelector('#side').classList.contains('open'));
-await p.goto('http://127.0.0.1:5173/?emu&nosw#today');await W(1500);
+await p.goto('http://127.0.0.1:5173/?emu&nosw#today');await p.waitForFunction(()=>window.__emu);
 await p.evaluate(()=>window.__emu.login('sw'+Date.now()+'@t.com','I'));await W(2500);
 await p.click('[data-act=seed]');await W(1200);
 const W0=await p.evaluate(()=>innerWidth);
@@ -27,6 +27,17 @@ await swipe(W0/2,400,W0/2-250,402);
 ok(!(await isOpen()),'swipe starting mid-screen does not open it');
 await swipe(W0-20,600,W0-30,250);
 ok(!(await isOpen()),'vertical scroll near the edge does not open it');
+// sync updates arriving mid-gesture must not replace the element under the finger
+const burst=async(on)=>p.evaluate(on=>{clearInterval(window.__b);if(on)window.__b=setInterval(async()=>{const C=await import('/js/core.js');const id=Object.keys(window.__emu.S.t)[0];C.edit(id,t=>t.notes=String(Math.random()),null,true)},25)},on);
+await burst(true);await W(300);
+await swipe(W0-20,400,W0-260,405,12);
+ok(await isOpen(),'swipe opens the drawer while sync updates keep arriving');
+await swipe(W0-120,400,W0+40,402);ok(!(await isOpen()),'and closes it');
+await W(5600); /* حتى يختفي الإشعار السابق */
+const tap=await p.evaluate(()=>{const c=[...document.querySelectorAll('.row:not(.done) .chk')].find(x=>{const r=x.getBoundingClientRect();return r.top>150&&r.bottom<innerHeight-160&&x.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))});const r=c.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2,id:c.closest('[data-id]').dataset.id}});
+await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:tap.x,y:tap.y}]});await W(200);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await W(300);
+ok(await p.evaluate(id=>window.__emu.S.t[id].status==='done',tap.id),'a slow tap on the check circle is not lost during sync',await p.evaluate(id=>{const t=window.__emu.S.t[id];return[t.title,t.status,t.doneP,t.mode,t.log.slice(-2).map(l=>l.x),window.__l.slice(-6),!!document.querySelector('.dpanel,.menu,.modal')]},tap.id));
+await burst(false);await W(500);
 // back button closes a swiped-open drawer
 await swipe(W0-20,400,W0-260,405);
 ok(await isOpen(),'opened again');

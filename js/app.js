@@ -827,17 +827,17 @@ addEventListener('scroll',()=>$('#top').classList.toggle('sc',scrollY>4),{passiv
 (()=>{const EDGE=56;let st=null;const side=()=>$('#side');
   const end=()=>{if(!st)return;const s=side(),need=Math.min(70,st.w*.3);s.style.transition='';s.style.transform='';
     if(st.lock==='x'){if(!st.open&&st.dx<-need)s.classList.add('open');else if(st.open&&st.dx>need)s.classList.remove('open')}st=null};
+  const move=e=>{if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
+    if(st.lock===null){if(Math.abs(dx)<8&&Math.abs(dy)<8)return;st.lock=Math.abs(dx)>Math.abs(dy)*1.2?'x':'y';if(st.lock==='y'){st=null;return}side().style.transition='none'}
+    if(e.cancelable)e.preventDefault();st.dx=dx;const off=Math.min(st.w*1.05,Math.max(0,st.open?dx:st.w+dx));side().style.transform=`translateX(${off}px)`};
   addEventListener('touchstart',e=>{st=null;if(!isPhone()||e.touches.length!==1||store.mode==='signedout')return;const t=e.touches[0],s=side(),open=s.classList.contains('open');
     if(document.querySelector('.menu,.modal,.gsearch')||openId)return;
     if(!open&&(t.clientX<innerWidth-EDGE||e.target.closest('.fpanel,.tabs,.ntb,input,textarea,[contenteditable]')))return;
     if(open&&!(s.contains(e.target)||e.target.closest('.sscrim')))return;
     st={x:t.clientX,y:t.clientY,open,dx:0,lock:null,w:s.offsetWidth};
-    /* إن أُعيد رسم العنصر تحت الإصبع لا يصل رفع الإصبع إلى الصفحة، فنستمع له على العنصر نفسه أيضاً */
-    e.target.addEventListener('touchend',end,{once:true});e.target.addEventListener('touchcancel',end,{once:true})},{passive:true});
-  addEventListener('touchmove',e=>{if(!st)return;const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
-    if(st.lock===null){if(Math.abs(dx)<8&&Math.abs(dy)<8)return;st.lock=Math.abs(dx)>Math.abs(dy)*1.2?'x':'y';if(st.lock==='y'){st=null;return}side().style.transition='none'}
-    if(e.cancelable)e.preventDefault();st.dx=dx;const off=Math.min(st.w*1.05,Math.max(0,st.open?dx:st.w+dx));side().style.transform=`translateX(${off}px)`},{passive:false});
-  addEventListener('touchend',end);addEventListener('touchcancel',end);
+    /* أحداث اللمس تصل دائماً للعنصر الذي بدأت عليه، حتى لو أُعيد رسم الصفحة تحته، لا للصفحة */
+    const el=e.target,off=()=>{el.removeEventListener('touchmove',move);el.removeEventListener('touchend',off);el.removeEventListener('touchcancel',off);end()};
+    el.addEventListener('touchmove',move,{passive:false});el.addEventListener('touchend',off);el.addEventListener('touchcancel',off)},{passive:true});
 })();
 addEventListener('online',render);addEventListener('offline',render);
 let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{renderQaMode();if(openId)renderDetail()},200)});
@@ -859,7 +859,14 @@ loadLocal();
 const h0=decodeURIComponent(location.hash.slice(1));if(h0&&viewInfo(h0))ui.view=h0;
 render();
 let purged=false;
-connect(()=>{render();if(!purged&&store.ready){purged=true;setTimeout(purgeTrash,3000)}});
+/* تحديثات المزامنة تُجمع في رسمة واحدة، وتنتظر رفع الإصبع: لو رُسمت الصفحة أثناء اللمس لاستُبدل الزر تحته وضاعت الضغطة أو السحبة */
+let held=0,syncDue=false,syncT=0;
+const holding=()=>held&&Date.now()-held<4000;
+const syncRender=()=>{syncDue=true;if(!syncT)syncT=setTimeout(function go(){if(holding()){syncT=setTimeout(go,120);return}syncT=0;if(syncDue){syncDue=false;render()}},16)};
+addEventListener('pointerdown',()=>{held=Date.now()},true);
+for(const t of ['pointerup','touchend','touchcancel'])addEventListener(t,e=>{if(!e.touches?.length)setTimeout(()=>{held=0},60)},true);
+addEventListener('pointercancel',e=>{if(e.pointerType!=='touch')held=0},true);
+connect(()=>{syncRender();if(!purged&&store.ready){purged=true;setTimeout(purgeTrash,3000)}});
 startReminders();
 const oid=new URLSearchParams(location.search).get('open');if(oid)setTimeout(()=>S.t[oid]&&openDetail(oid),1500);
 export {match,sortT,sectionsFor,viewInfo,closeDetail,renderDetail};
