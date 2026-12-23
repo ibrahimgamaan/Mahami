@@ -77,6 +77,37 @@ export function openTasks(){return allTasks().filter(isOpen)}
 /* روابط المهام قد تأتي من ملف مستورد أو من عضو آخر: لا يُقبل منها ما ينفذ كوداً مثل javascript: */
 export function safeUrl(u){u=String(u||'').trim();if(!u)return'';if(/^(https?|mailto|tel):/i.test(u))return u;return /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(u)?'':'https://'+u}
 /* ترحيل البيانات القديمة عند القراءة: الأولويات القديمة 0..3 تصبح 1,0,3,4 */
+/* ---------- قوائم يعدّلها أكثر من شخص (خطوات المهمة وبنود القائمة) ----------
+   كل بند يُحفظ وحده: o ترتيبه، وu وقت آخر تعديل عليه. فتأشير شخص على بند لا يمحو بنداً أضافه غيره في اللحظة نفسها.
+   القوائم القديمة بلا o وu تُقرأ كما هي، وتأخذ الترتيب عند أول تعديل. */
+export const LISTS={t:'steps',n:'items'};
+const allIds=l=>Array.isArray(l)&&l.every(x=>x&&typeof x==='object'&&x.id);
+/* القراءة: نسختان للبند نفسه تعني تعديلين متزامنين، فيُعرض الأحدث وتُحفظ الأخرى في dup لتُزال مع التعديل القادم */
+export function readList(raw){
+  if(!allIds(raw))return{list:raw,dup:[]};
+  let top=0;const best=new Map(),dup=[];
+  raw.forEach((x,i)=>{const at=typeof x.o==='number'?x.o:top+1e-6;top=Math.max(top,at);const e={x,at,i},b=best.get(x.id);if(!b){best.set(x.id,e);return}if((x.u||0)>=(b.x.u||0)){dup.push(b.x);best.set(x.id,e)}else dup.push(x)});
+  return{list:[...best.values()].sort((a,b)=>a.at-b.at||a.i-b.i).map(e=>e.x),dup};
+}
+/* يعطي كل بند رقم ترتيب متصاعداً بتغيير أقل عدد من البنود: ما كان ترتيبه صحيحاً يبقى، والمنقول أو الجديد يأخذ رقماً بين جاريه */
+export function orderList(l){
+  const v=l.map(x=>typeof x.o==='number'?x.o:null),n=l.length,len=Array(n).fill(0),pre=Array(n).fill(-1);let end=-1;
+  for(let i=0;i<n;i++){if(v[i]===null)continue;len[i]=1;for(let j=0;j<i;j++)if(v[j]!==null&&v[j]<v[i]&&len[j]+1>len[i]){len[i]=len[j]+1;pre[i]=j}if(end<0||len[i]>len[end])end=i}
+  const fix=new Set();for(let i=end;i>=0;i=pre[i])fix.add(i);
+  const out=l.map((x,i)=>fix.has(i)?v[i]:null);
+  for(let i=0;i<n;){if(out[i]!==null){i++;continue}let j=i;while(j<n&&out[j]===null)j++;const c=j-i,hi=j<n?out[j]:null,lo=i?out[i-1]:hi===null?0:hi-c-1,st=hi===null?1:(hi-lo)/(c+1);
+    if(st<1e-6)return l.map((x,q)=>x.o===q+1?x:{...x,o:q+1});
+    for(let q=0;q<c;q++)out[i+q]=lo+st*(q+1);i=j}
+  return l.map((x,i)=>x.o===out[i]?x:{...x,o:out[i]});
+}
+/* الفرق بين القائمتين بنداً بنداً: ما يُزال من المحفوظ وما يُضاف إليه، والقائمة الجديدة بعد ترقيمها. null: لا يمكن الدمج (بند بلا معرّف) */
+export function listDiff(prev,next,dup,now){
+  prev=prev||[];if(!allIds(prev)||!allIds(next)||new Set(next.map(x=>x.id)).size!==next.length)return null;
+  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),old=new Map(prev.map(x=>[x.id,x]));
+  const list=orderList(next.map(x=>{const p=old.get(x.id);return p&&eq(p,x)?p:{...x,u:Math.max(now,((p&&p.u)||0)+1)}}));
+  const add=list.filter(x=>!eq(old.get(x.id),x)),keep=new Set(list.filter(x=>eq(old.get(x.id),x)).map(x=>x.id));
+  return{list,add,del:[...prev.filter(x=>!keep.has(x.id)),...(dup||[])]};
+}
 export function normTask(t){
   if(!t.pv){const m={0:1,1:0,2:3,3:4};t.pri=m[t.pri??1]??0;t.pv=2;t._mig=1}
   if(!t.scope)t.scope='company';if(!t.status)t.status=t.done?'done':'new';

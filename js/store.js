@@ -2,7 +2,7 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,connectAuthEmulator,signInWithCredential} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot,deleteField,query,where,updateDoc,arrayUnion,arrayRemove,writeBatch,connectFirestoreEmulator,getDocs,getDocFromServer,FieldPath} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
-import {S,IO,clone,normTask,nid} from './core.js';
+import {S,IO,clone,normTask,nid,LISTS,readList,listDiff} from './core.js';
 
 const fbApp=initializeApp({apiKey:"AIzaSyAcwVULqRJng6qnn8wzAahhQBqmkf61a5Y",authDomain:"mahami-3bcf2.firebaseapp.com",projectId:"mahami-3bcf2",storageBucket:"mahami-3bcf2.firebasestorage.app",messagingSenderId:"1018553566105",appId:"1:1018553566105:web:7ec9652be2f8df0b9a8908"});
 const EMU=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&new URLSearchParams(location.search).has('emu');
@@ -55,11 +55,11 @@ const onServer=ref=>getDocFromServer(ref).then(d=>d.exists(),()=>false);
 const create=(ref,data,late)=>setDoc(ref,{...data,...MADE}).catch(async e=>{if(e&&e.code==='permission-denied'&&await onServer(ref))return late&&late();throw e});
 /* تعديل على مستوى الحقل: الحقول المتغيرة فقط، وإنجاز كل مشروع على حدة، والإضافة لآخر السجل والخطوات بدمج لا باستبدال،
    حتى لا يمحو جهازٌ تعديلَ جهاز آخر على حقل مختلف أو مشروع مختلف أو سطر سجل جديد */
-function fieldChanges(pd,data,o,k){
+function fieldChanges(pd,data,o,k,skip){
   const pairs=[];
   if(o._mig&&k==='t'){pairs.push('pv',data.pv??2,'pri',data.pri??0);delete o._mig}
   for(const key of new Set([...Object.keys(pd),...Object.keys(data)])){
-    if((key==='pv'||key==='pri')&&pairs.includes(key))continue;
+    if(key===skip||(key==='pv'||key==='pri')&&pairs.includes(key))continue;
     const a=pd[key],b=data[key];if(same(a,b))continue;
     if(key==='doneP'&&isMap(a)&&isMap(b)){for(const sk of new Set([...Object.keys(a),...Object.keys(b)]))if(!same(a[sk],b[sk]))pairs.push(new FieldPath('doneP',sk),sk in b?b[sk]:deleteField());continue}
     if(extends_(a,b)){pairs.push(key,arrayUnion(...b.slice(a?a.length:0)));continue}
@@ -81,12 +81,21 @@ IO.write=(k,o,prev,id)=>{
   if(prev&&oldSrc==='f'&&src!=='f'&&!canPurge(prev)){undirty();S[k][prev.id]=prev;setErr('لا يمكنك نقل عنصر عائلي أنشأه غيرك خارج مساحة العائلة.');notify();IO.render();return}
   if(src==='f'&&(!prev||oldSrc!=='f'))o.cby=store.user.uid;
   o._src=src;
+  /* الخطوات وبنود القوائم: يُحفظ البند المتغير وحده */
+  const lf=LISTS[k];let ld=null;
+  if(lf&&prev&&oldSrc===src&&!prev._force&&o[lf]&&(!same(prev[lf],o[lf]))){ld=listDiff(prev[lf],o[lf],prev._dup,o.updatedAt);if(ld)o[lf]=ld.list}
+  if(lf&&(oldSrc!==src||!prev||!same(prev[lf],o[lf])))delete o._dup;
   const ref=doc(fdb,baseOf(src),docId),data=strip(o),info={key:docId,k,data};
   if(prev&&oldSrc===src&&!prev._force){
-    const pairs=fieldChanges(strip(prev),data,o,k);
+    const pairs=fieldChanges(strip(prev),data,o,k,ld&&lf);
+    if(ld&&(ld.add.length||ld.del.length)){
+      const first=ld.del.length?arrayRemove(...ld.del):arrayUnion(...ld.add);pairs.push(lf,first);if(!pairs.includes('_new'))pairs.push('_new',deleteField());
+    }
     if(!pairs.length){undirty();return}
     /* إن حُذفت الوثيقة من جهاز آخر لا يضيع التعديل: تُكتب كاملة */
-    const upd=()=>updateDoc(ref,...pairs);
+    const upd=()=>{if(!ld||!ld.del.length||!ld.add.length)return updateDoc(ref,...pairs);
+      /* إزالة النسخة القديمة من البند وإضافة الجديدة معاً: إما تنجحان أو لا يتغير شيء */
+      const b=writeBatch(fdb);b.update(ref,...pairs);b.update(ref,lf,arrayUnion(...ld.add));return b.commit()};
     track(upd().catch(e=>{if(e&&e.code==='not-found')return create(ref,data,upd);throw e}),info);
   }else if(prev&&oldSrc!==src){
     /* النقل بين المساحتين دفعة واحدة: إما ينجح الإنشاء والحذف معاً أو لا يحدث شيء */
@@ -115,6 +124,7 @@ function applySnap(src,snap){
     const k=id[0];if(!seen[k]||id[1]!=='_')continue;
     if(newer(id,v)){seen[k].add(id.slice(2));continue}
     const o=clone(v);delete o._new;o._src=src;if(k==='t')normTask(o);
+    const lf=LISTS[k];if(lf&&o[lf]){const r=readList(o[lf]);o[lf]=r.list;if(r.dup.length)o._dup=r.dup}
     S[k][o.id]=o;seen[k].add(o.id);
   }
   for(const k of ['p','t','n'])for(const id of Object.keys(S[k])){const o=S[k][id];if((o._src||'u')===src&&!seen[k].has(id)&&!dirty.has(k+'_'+id))delete S[k][id]}

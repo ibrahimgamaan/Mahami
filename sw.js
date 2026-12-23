@@ -1,6 +1,6 @@
 /* مهامي: عامل الخدمة للعمل دون إنترنت والإشعارات */
 /* الجزء الأخير بصمة محتوى الملفات، يكتبه: node tests/stamp.mjs — ويفشل الاختبار إن تغيّر ملف دون تحديثها */
-const CACHE='mahami-v9-f7ed35f4';
+const CACHE='mahami-v9-e7b41e4b';
 const SHELL=['./','index.html','css/app.css?v=8','js/app.js','js/core.js','js/store.js','js/ui.js','js/pages.js','js/shared.js','manifest.webmanifest','icon.svg','favicon-32.png','icon-192.png','icon-512.png','icon-maskable-192.png','icon-maskable-512.png','apple-touch-icon.png'];
 /* مكتبة Firebase والخط: روابطها ثابتة لا تتغير، فتبقى في مخزن مستقل لا يُحذف مع تحديث التطبيق */
 const EXT='mahami-ext-1';

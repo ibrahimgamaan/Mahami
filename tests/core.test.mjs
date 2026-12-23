@@ -216,3 +216,26 @@ test('التكرار الشهري في آخر الشهر لا ينزاح',()=>{
 });
 
 test('بصمة النسخة في sw.js مطابقة للملفات',async()=>{const {stamp}=await import('./stamp.mjs');const r=stamp(false);assert.equal(r.have,r.want,'شغّل: node tests/stamp.mjs')});
+
+test('القوائم المشتركة: قراءة البنود وترتيبها ودمجها بنداً بنداً',()=>{
+  const ids=l=>l.map(x=>x.id).join('');const L=(...a)=>a.map(([id,o,u,d])=>({id,t:id,d:!!d,...(o===undefined?{}:{o}),...(u?{u}:{})}));
+  /* قائمة قديمة بلا أرقام تُقرأ بترتيبها نفسه */
+  assert.equal(ids(C.readList(L(['a'],['b'],['c'])).list),'abc');
+  /* نسختان للبند نفسه: يبقى الأحدث وتُحفظ الأخرى للإزالة */
+  const r=C.readList(L(['b',2],['c',3],['a',1,5,true],['a',1]));assert.equal(ids(r.list),'abc');assert.equal(r.list[0].d,true);assert.equal(r.dup.length,1);
+  /* بند أضافه جهاز لم يتحدث (بلا رقم) يبقى في موضعه الأخير */
+  assert.equal(ids(C.readList(L(['b',2],['a',1],['z'])).list),'abz');
+  /* الترتيب: لا يتغير إلا المنقول */
+  const base=L(['a',1],['b',2],['c',3],['d',4]);const mv=C.orderList([base[3],base[0],base[1],base[2]]);assert.deepEqual(mv.slice(1),base.slice(0,3));assert.ok(mv[0].o<1);
+  const mid=C.orderList([base[0],{id:'n',t:'n'},base[1]]);assert.ok(mid[1].o>1&&mid[1].o<2);
+  /* إدراج متكرر في الموضع نفسه لا يكسر الترتيب */
+  let l=base;for(let i=0;i<60;i++){l=C.orderList([l[0],{id:'n'+i},...l.slice(1)]);for(let q=1;q<l.length;q++)assert.ok(l[q].o>l[q-1].o,'round '+i)}
+  /* الفرق: تأشير بند واحد يزيله ويضيفه وحده */
+  const d=C.listDiff(base,base.map(x=>x.id==='b'?{...x,d:true}:x),[],100);assert.equal(ids(d.del),'b');assert.equal(ids(d.add),'b');assert.equal(d.add[0].u,100);
+  /* أول تعديل على قائمة قديمة يرقّم كل البنود دون أن يدّعي أنها عُدّلت */
+  const old=L(['a'],['b']);const e=C.listDiff(old,[...old,{id:'c',t:'c',d:false}],[],7);assert.equal(ids(e.del),'ab');assert.equal(ids(e.add),'abc');assert.equal(e.add[0].u,undefined);assert.equal(e.add[2].u,7);
+  /* حذف بند يزيل نسخه المكررة معه */
+  assert.equal(C.listDiff(base,base.slice(1),[{id:'a',t:'قديم'}],9).del.length,2);
+  /* بند بلا معرّف: لا دمج، يُحفظ كما كان */
+  assert.equal(C.listDiff([{t:'x'}],[{t:'y'}],[],1),null);
+});
