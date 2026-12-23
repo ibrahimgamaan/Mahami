@@ -26,6 +26,14 @@ beforeEach(async()=>{
   });
 });
 
+/* ---------- الإشعارات ---------- */
+test('مواعيد الإشعارات لصاحبها وحده، ومفتاح الخادم لا يصل إليه أحد',async()=>{
+  await env.withSecurityRulesDisabled(async c=>{await setDoc(doc(c.firestore(),'server/vapid'),{pub:'x',priv:'y'});await setDoc(doc(c.firestore(),'users/owner/push/main'),{want:true})});
+  await assertSucceeds(getDoc(doc(db(OWNER),'users/owner/push/main')));await assertSucceeds(setDoc(doc(db(OWNER),'users/owner/push/main'),{queue:[]},{merge:true}));
+  await assertFails(getDoc(doc(db(MEM),'users/owner/push/main')));await assertFails(setDoc(doc(db(MEM),'users/owner/push/main'),{subs:{}},{merge:true}));
+  await assertFails(getDoc(doc(db(OWNER),'server/vapid')));await assertFails(setDoc(doc(db(OWNER),'server/vapid'),{pub:'z'}));
+});
+
 /* ---------- بيانات المستخدم ---------- */
 test('صاحب الحساب يقرأ بياناته وغيره لا يستطيع',async()=>{
   await assertSucceeds(getDoc(doc(db(MEM),'users/mem/items/t_x')));

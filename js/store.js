@@ -210,6 +210,11 @@ export function login(){
   });
 }
 export const logout=()=>signOut(auth);
+/* وثيقة الإشعارات: مواعيد التذكير القادمة وأجهزة هذا المستخدم، ولا يقرؤها غيره (وخدمة الإرسال) */
+const pushRef=()=>doc(fdb,'users',store.user.uid,'push','main');
+export const watchPush=cb=>onSnapshot(pushRef(),d=>cb(d.data()||{}),()=>cb(null));
+export const savePush=o=>setDoc(pushRef(),o,{merge:true});
+export const dropPushDevice=id=>updateDoc(pushRef(),new FieldPath('subs',id),deleteField());
 
 /* ---------- مساحة العائلة المشتركة ---------- */
 export const myName=()=>(S.meta?.nick||'').trim()||store.user?.displayName||store.user?.email||'';
@@ -232,7 +237,7 @@ export async function wipeAll(){
   const snap=await getDocs(collection(fdb,store.base));
   let b=writeBatch(fdb),n=0;
   for(const d of snap.docs){b.delete(d.ref);if(++n%400===0){await b.commit();b=writeBatch(fdb)}}
-  await b.commit();clearData();
+  await b.commit();await deleteDoc(doc(fdb,'users',store.user.uid,'push','main')).catch(()=>{});clearData();
 }
 
 /* ---------- أدوات الاختبار على المحاكي المحلي فقط ---------- */

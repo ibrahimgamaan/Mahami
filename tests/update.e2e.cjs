@@ -18,7 +18,7 @@ const ready=async p=>{await until(()=>started(p),15000);await p.waitForFunction(
   const old=variant(d=>{fs.writeFileSync(path.join(d,'sw.js'),`const CACHE='mahami-v8';const SHELL=['./','index.html','css/app.css','js/app.js','js/core.js','js/store.js','js/ui.js','js/pages.js','js/shared.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{const r=e.request;if(new URL(r.url).origin!==location.origin)return;e.respondWith(Promise.race([fetch(r,{cache:'no-cache'}),new Promise((_,j)=>setTimeout(j,4000))]).catch(()=>caches.match(r,{ignoreSearch:true})))});`);
-    rw(d,'js/core.js',s=>s.replace('export function applyAnswers','function applyAnswers'));for(const f of ['js/pages.js','js/app.js'])rw(d,f,s=>s.replace('parseQuick,applyAnswers,','parseQuick,').replace(/C\.applyAnswers\(/g,'((r)=>r)(').replace(/=applyAnswers\(/g,'=((r)=>r)('))});
+    rw(d,'js/core.js',s=>s.replace('export function applyAnswers','function applyAnswers'));for(const f of ['js/pages.js','js/app.js','js/extra.js'])rw(d,f,s=>s.replace('parseQuick,applyAnswers,','parseQuick,').replace(/C\.applyAnswers\(/g,'((r)=>r)(').replace(/=applyAnswers\(/g,'=((r)=>r)('))});
   const next=variant(d=>{rw(d,'js/app.js',s=>s+'\nwindow.__ver=2;');rw(d,'sw.js',s=>s.replace(/(mahami-v\d+)-[0-9a-f]{8}/,'$1-22222222'))});dirs.push(old,next);
   await Promise.all([
     run(5181,ROOT,async(s,c,p)=>{await c.setOffline(true);await p.reload({waitUntil:'commit'}).catch(()=>{});const t=await until(()=>started(p),8000);ok('opens offline after the first visit',t>0,t+' ms')}),

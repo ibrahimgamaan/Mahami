@@ -2,10 +2,11 @@
 import {$,$$,esc,ic,nid,clone,S,ui,F,L,DEF_L,L_NAMES,saveUi,today,addD,addM,diffD,parseD,ymd,pad,fW,fWs,fDM,fDMs,fFull,fMY,fTime,ago,tasksN,weekStart,
   projects,pname,pnums,people,person,allTasks,live,pidsOf,isMulti,isDone,isClosed,isOpen,doneIn,inProject,isLate,pri,PRI,
   put,hardDrop,putMeta,edit,addLog,addPerson,newTask,REP,repText,occurrences,scopeText,scopeChip,dueLabel,parseQuick,applyAnswers,norm,nd,
-  newNote,editN,allNotes,liveN,noteText,PSTAT,COLORS,openTasks,normTask,ST_KEYS} from './core.js';
+  newNote,editN,allNotes,liveN,noteText,PSTAT,COLORS,openTasks,normTask,ST_KEYS,remKey,remBase,reminderBody} from './core.js';
 import {store,updateFamName,canPurge,retryFailed,dropFailed,login,logout,createFamily,inviteFamily,uninvite,leaveFamily,removeMember,wipeAll} from './store.js';
 import {UI,toast,modal,confirmBox,promptBox,popMenu,rowHtml,sanitize,isPhone} from './ui.js';
 import {noteCard,DASH,dashCfg,sortT,askChips} from './shared.js';
+import {push,pushHtml,pushLogout,pushEnable,pushDisable,pushTest,followDialog} from './extra.js';
 
 /* =================== التقويم =================== */
 function evItems(from,to){
@@ -247,19 +248,21 @@ async function notify(title,body,id){
   if(notifOk()){try{const reg=await navigator.serviceWorker?.getRegistration();if(reg){await reg.showNotification(title,{body,tag:'t-'+id,data:{id},icon:'icon-192.png',badge:'icon-192.png',dir:'rtl',lang:'ar',renotify:true});return true}new Notification(title,{body,tag:'t-'+id,dir:'rtl',lang:'ar'});return true}catch(e){}}
   return false;
 }
-function checkReminders(){
-  if(store.mode!=='db')return;const now=Date.now();const F2=fired();let ch=false;
+/* ما وصل من خدمة الإرسال والتطبيق مغلق يسجله عامل الخدمة في مخزن مشترك، فلا يتكرر عند الفتح */
+const FIRED='mahami-fired';let got=new Set();
+const firedUrl=k=>new URL('./fired/'+encodeURIComponent(k),location.href.split('?')[0].split('#')[0]).href;
+async function readFired(){try{const c=await caches.open(FIRED);const ks=await c.keys();got=new Set(ks.map(r=>r.url));if(ks.length>200)for(const r of ks.slice(0,ks.length-100))c.delete(r)}catch(e){}}
+async function checkReminders(){
+  if(store.mode!=='db')return;await readFired();const now=Date.now();const F2=fired();let ch=false;
   for(const t of allTasks()){
     if(!isOpen(t)||!t.due||!(t.rem||[]).length)continue;
-    const base=new Date(t.due+'T'+(t.time||'09:00')+':00').getTime();
     for(const m of t.rem){
-      const at=base-m*6e4;if(now<at||now-at>6*36e5&&!t.remEvery)continue;
+      const at=remBase(t)-m*6e4;if(now<at||now-at>6*36e5&&!t.remEvery)continue;
       let n=0;if(t.remEvery){n=Math.floor((now-at)/(t.remEvery*6e4));if(n>12)continue}
-      const key=t.id+'|'+t.due+'|'+(t.time||'')+'|'+m+'|'+n;if(F2[key])continue;
-      F2[key]=now;ch=true;
-      const when=m>0?(m>=1440?'غداً':'بعد '+(m>=60?m/60+' ساعة':m+' دقيقة')):m<0?'متأخرة':'الآن';
-      const body=(t.time?fTime(t.time)+' · ':'')+scopeText(t)[2]+' · '+when;
-      notify(t.title,body,t.id).then(ok=>{if(!ok||!document.hidden)toast('تذكير: '+t.title,null,()=>UI.openDetail(t.id))});
+      const key=remKey(t,m,n);if(F2[key])continue;
+      F2[key]=now;ch=true;if(got.has(firedUrl(key)))break;
+      caches.open(FIRED).then(c=>c.put(firedUrl(key),new Response(String(now)))).catch(()=>{});
+      notify(t.title,reminderBody(t,m),t.id).then(ok=>{if(!ok||!document.hidden)toast('تذكير: '+t.title,null,()=>UI.openDetail(t.id))});
       break;
     }
   }
@@ -285,7 +288,7 @@ function pane(k){
   if(k==='labels')return `<h2>الأقسام والمسميات</h2><p class="note" style="margin:0">غيّر أي مسمى حسب طريقتك، واترك الخانة فارغة للمسمى الأصلي.</p>${lab(['company','general','all','projects','personal','family'])}`;
   if(k==='status')return `<h2>الحالات والأولويات</h2><h3>الحالات</h3>${lab(['new','doing','waiting','postponed','done','cancelled'])}<h3>الأولويات</h3>${lab(['p4','p3','p2','p1','p0'])}`;
   if(k==='people')return `<h2>الأشخاص</h2><p class="note" style="margin:0">يظهرون للاختيار كمسؤولين وفي الاعتماد و«بانتظار من؟»، وتكتب @ قبل الاسم في الإضافة السريعة.</p>
-<div id="pplList" style="display:grid;gap:6px">${people().map(p=>`<div class="mrow"><input class="inp" data-pp="${esc(p.id)}" value="${esc(p.name)}" aria-label="اسم الشخص"><span class="note" style="white-space:nowrap">${tasksN(openTasks().filter(t=>t.owner===p.id||(t.ppl||[]).includes(p.id)||(t.appr||[]).some(a=>a.id===p.id)).length)}</span><button class="icb" data-sa="ppdel" data-v="${esc(p.id)}" aria-label="حذف">${ic('trash')}</button></div>`).join('')||'<p class="note">لا أشخاص بعد.</p>'}</div>
+<div id="pplList" style="display:grid;gap:6px">${people().map(p=>`<div class="mrow"><input class="inp" data-pp="${esc(p.id)}" value="${esc(p.name)}" aria-label="اسم الشخص"><span class="note" style="white-space:nowrap">${tasksN(openTasks().filter(t=>t.owner===p.id||(t.ppl||[]).includes(p.id)||(t.appr||[]).some(a=>a.id===p.id)).length)}</span>${openTasks().some(t=>t.owner===p.id||(t.ppl||[]).includes(p.id)||(t.appr||[]).some(a=>a.id===p.id&&!a.ok))?`<button class="icb" data-sa="ppfollow" data-v="${esc(p.id)}" aria-label="رسالة متابعة" title="رسالة متابعة">${ic('send')}</button>`:''}<button class="icb" data-sa="ppdel" data-v="${esc(p.id)}" aria-label="حذف">${ic('trash')}</button></div>`).join('')||'<p class="note">لا أشخاص بعد.</p>'}</div>
 <div class="mrow"><input class="inp" id="pplNew" placeholder="أضف اسماً، مثلاً: المدير المالي"><button class="btn" data-sa="ppadd">إضافة</button></div><div class="btns"><button class="btn pri" data-sa="ppsave">حفظ الأسماء</button></div>`;
   if(k==='projects'){const nums=pnums();return `<h2>المشاريع</h2><p class="note" style="margin:0">رتب المشاريع بالسحب في القائمة الجانبية. الرقم ثابت وتكتبه بعد # في الإضافة السريعة.</p>
 <div class="plist" style="max-height:none">${projects(true).map(p=>`<button class="prow" data-sa="pedit" data-v="${esc(p.id)}"><span class="pn">${nums[p.id]}</span><span class="dot" style="background:${esc(p.color)}"></span><span style="flex:1;text-align:start">${esc(p.name)}</span><span class="badge ${esc(p.status||'active')}">${p.archived?'مؤرشف':esc(PSTAT[p.status||'active'])}</span></button>`).join('')||'<p class="note" style="padding:8px">لا مشاريع.</p>'}</div><div class="btns"><button class="btn pri" data-act="newproj">${ic('plus')}مشروع جديد</button></div>`}
@@ -296,7 +299,8 @@ ${perm==='default'?`<div class="btns"><button class="btn pri" data-sa="nperm">${
 ${perm==='denied'?'<p class="note">رفضت الإذن سابقاً. افتح إعدادات الموقع في المتصفح (رمز القفل بجانب العنوان) واسمح بالإشعارات، ثم أعد فتح التطبيق.</p>':''}
 ${perm==='granted'?`<div class="btns"><button class="btn" data-sa="ntest">إرسال إشعار تجريبي</button></div>`:''}
 <label class="tgl"><input type="checkbox" id="defRem" ${S.meta.defRem===false?'':'checked'}>أضف تذكيراً عند موعد أي مهمة لها وقت</label>
-<h3>كيف تعمل التذكيرات؟</h3><p class="note" style="margin:0">يرسل التطبيق التذكير من الجهاز نفسه، فيصل والتطبيق مفتوح أو يعمل في الخلفية. إذا أُغلق التطبيق تماماً يظهر التذكير الفائت فور فتحه خلال ٦ ساعات. التذكير المضمون والتطبيق مغلق يحتاج خادماً للإشعارات (Cloud Functions)، وهو يتطلب ترقية مشروع Firebase إلى خطة Blaze.</p>
+<h3>كيف تعمل التذكيرات؟</h3><p class="note" style="margin:0">يرسل التطبيق التذكير من الجهاز نفسه، فيصل والتطبيق مفتوح أو يعمل في الخلفية. إذا أُغلق التطبيق تماماً يظهر التذكير الفائت فور فتحه خلال ٦ ساعات، إلا إذا فعّلت الخيار التالي وكانت خدمة الإرسال مربوطة.</p>
+<h3>الإشعارات والتطبيق مغلق</h3>${pushHtml()}
 <p class="note" style="margin:0">على الآيفون تعمل الإشعارات فقط بعد تثبيت التطبيق على الشاشة الرئيسية.</p>`}
   if(k==='sync'){const s=store;return `<h2>المزامنة</h2>
 <dl class="facts"><dt>الحالة</dt><dd>${s.err?`<span class="status-bad">${esc(s.err)}</span>`:!navigator.onLine?'<span class="status-warn">غير متصل، والتعديلات محفوظة على الجهاز</span>':s.pend?'<span class="status-warn">جارٍ إرسال '+s.pend+' تعديل</span>':s.unsent?'<span class="status-warn">تعديلات محفوظة على الجهاز بانتظار الإرسال</span>':'<span class="status-ok">متزامن</span>'}</dd>
@@ -345,7 +349,11 @@ export function bindSettings(el){
     if(k==='fdrop'){dropFailed(v);UI.render();return}
     if(k==='fcopy'){const f=store.failed.find(x=>x.key===v);navigator.clipboard?.writeText(JSON.stringify(f?.data||{},null,1)).then(()=>toast('نُسخ'),()=>toast('تعذر النسخ'));return}
     if(k==='nick'){const v=($('#nickIn')?.value||'').trim().slice(0,40);putMeta({nick:v});if(store.fam&&store.user)updateFamName();UI.render();toast(v?'حُفظ الاسم':'سيُستخدم اسم حساب جوجل');return}
-    if(k==='logout'){confirmBox('تسجيل الخروج؟','تبقى بياناتك محفوظة في حسابك، وتظهر عند الدخول مرة أخرى.','خروج',()=>logout());return}
+    if(k==='pushon'){try{if(await pushEnable())toast(push.data?.pub?'فُعّلت على هذا الجهاز':'سُجّل طلبك. لن تصل حتى تُربط خدمة الإرسال.')}catch(x){toast('تعذر التفعيل: '+(x.code||x.message||''))}UI.render();return}
+    if(k==='pushoff'){await pushDisable();UI.render();toast('أُوقفت على هذا الجهاز');return}
+    if(k==='pushtest'){await pushTest();toast('أُرسل الطلب. أغلق التطبيق الآن وانتظر دقيقتين.');return}
+    if(k==='ppfollow'){followDialog(person(a.dataset.v)?.name);return}
+    if(k==='logout'){confirmBox('تسجيل الخروج؟','تبقى بياناتك محفوظة في حسابك، وتظهر عند الدخول مرة أخرى.','خروج',()=>pushLogout().finally(()=>logout()));return}
     if(k==='wipe'){const m=modal({title:'حذف كل البيانات',body:`<p style="margin:0">تُحذف كل المشاريع والمهام والملاحظات في حسابك من كل أجهزتك، ولا يمكن التراجع.${store.fam?' مهام مساحة العائلة المشتركة لا تُحذف لأنها تخص كل أعضائها.':''}</p><div class="btns"><button class="btn sm" data-bk>${ic('save')}تنزيل نسخة احتياطية أولاً</button></div><p style="margin:0">اكتب <b>احذف</b> للتأكيد.</p><input class="inp" id="wipeIn">`,foot:`<button class="btn del" data-y>حذف نهائي</button><button class="btn" data-n>إلغاء</button>`});
       m.querySelector('[data-bk]').onclick=()=>saveBackup();
       m.querySelector('[data-n]').onclick=()=>m.close();m.querySelector('[data-y]').onclick=async()=>{if(m.querySelector('#wipeIn').value.trim()!=='احذف'){toast('اكتب كلمة احذف');return}m.close();try{await wipeAll();toast('حُذفت كل البيانات');location.hash='home';UI.render()}catch(x){toast(x.code==='offline'?'الحذف يحتاج اتصالاً بالإنترنت':'تعذر الحذف: '+(x.code||''))}};return}
@@ -358,7 +366,7 @@ export function bindSettings(el){
   el.querySelector('#pplNew')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();el.querySelector('[data-sa="ppadd"]').click()}});
 }
 const stripI=o=>{const r={};for(const k in o)if(k[0]!=='_')r[k]=o[k];return r};
-function saveBackup(){const blob=new Blob([JSON.stringify(exportData(),null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mahami-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('نُزّلت النسخة الاحتياطية')}
+export function saveBackup(){const blob=new Blob([JSON.stringify(exportData(),null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mahami-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);putMeta({bkAt:Date.now()});UI.render();toast('نُزّلت النسخة الاحتياطية')}
 function exportData(){const m=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,stripI(v)]));return{app:'mahami',v:2,at:new Date().toISOString(),p:m(S.p),t:m(S.t),n:m(S.n),meta:{labels:S.meta.labels||{},people:S.meta.people||[],filters:S.meta.filters||[],dash:S.meta.dash||null,nick:S.meta.nick||'',defRem:S.meta.defRem!==false}}}
 
 /* =================== نوافذ عامة =================== */

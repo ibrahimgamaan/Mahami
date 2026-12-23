@@ -1,13 +1,14 @@
 /* مهامي: الشاشات الرئيسية والتفاعل */
 import * as C from './core.js';
 import {sortT,DASH,dashCfg,noteCard,askChips} from './shared.js';
+import {takeShared,followDialog,waitingOn,backupCard,backupLater,pushStart,pushSync} from './extra.js';
 import {$,$$,esc,ic,nid,clone,S,ui,F,IO,L,DEF_L,saveUi,today,addD,addM,diffD,parseD,ymd,fW,fDM,fDMs,fFull,fTime,ago,tasksN,weekStart,
   projects,pname,pnums,people,person,allTasks,live,pidsOf,isMulti,isEach,isWork,isDone,isClosed,isOpen,doneIn,statusIn,inProject,isLate,pri,PRI,PRI_C,
   put,hardDrop,putMeta,edit,addLog,addPerson,setDone,setStatus,newTask,softDelete,restore,spawnNext,REP,repText,nextDue,TPL,pick,ST_KEYS,BOARD_ST,
   scopeText,scopeChip,dueLabel,parseQuick,resolveTag,norm,nd,initials,newNote,editN,allNotes,liveN,noteText,PSTAT,COLORS,openTasks,WDN} from './core.js';
 import {store,connect,login,loadLocal} from './store.js';
 import {UI,toast,modal,confirmBox,promptBox,popMenu,closeMenu,rowHtml,ringSvg,isPhone} from './ui.js';
-import {calendarHtml,notesHtml,noteEditorHtml,bindNoteEditor,settingsHtml,bindSettings,familyHtml,openSearch,startReminders,projectDialog,importDialog,seed,welcomeHtml,loginHtml,syncDialog,noteToTasks,noteGuard,refreshNote} from './pages.js';
+import {calendarHtml,notesHtml,noteEditorHtml,bindNoteEditor,settingsHtml,bindSettings,familyHtml,openSearch,startReminders,projectDialog,importDialog,saveBackup,seed,welcomeHtml,loginHtml,syncDialog,noteToTasks,noteGuard,refreshNote} from './pages.js';
 
 IO.render=()=>render();UI.render=()=>render();
 let openId=null,openPid=null;
@@ -94,7 +95,7 @@ function sectionsFor(v){
 
 /* ---------- الرسم الرئيسي ---------- */
 let lastV='';
-export function render(){
+export function render(){pushSync();
   if(drag&&drag.moved)return;
   if(noteBusy())return;
   let info=viewInfo(ui.view);if(!info){ui.view='home';info=viewInfo('home')}
@@ -244,7 +245,7 @@ function homeHtml(){
     late:()=>{const l=byDue(O.filter(t=>t.due&&t.due<T));return{h:'المتأخرة',i:'clock',to:'today',hot:l.length,b:list(l,6,{e:'لا توجد مهام متأخرة. ممتاز.'})}},
     high:()=>({h:'أولوية عالية لاحقاً',i:'flag',to:'all',b:list(byDue(O.filter(t=>pri(t)>=3&&!(t.due&&t.due<=T))).sort((a,b)=>pri(b)-pri(a)),6,{e:'لا مهام عالية الأولوية بعد اليوم.'})}),
     next:()=>({h:'القادمة خلال ٧ أيام',i:'cal',to:'planned',b:list(byDue(O.filter(t=>t.due&&t.due>T&&t.due<=addD(T,7))),6,{e:'لا شيء في الأيام القادمة.'})}),
-    wait:()=>({h:'بانتظار الآخرين',i:'wait',to:'all',b:list(O.filter(t=>t.status==='waiting'||(t.appr||[]).some(a=>!a.ok&&person(a.id))),6,{e:'لا شيء بانتظار أحد.'})}),
+    wait:()=>({h:'بانتظار الآخرين',i:'wait',to:'all',b:list(O.filter(t=>t.status==='waiting'||(t.appr||[]).some(a=>!a.ok&&person(a.id))),6,{e:'لا شيء بانتظار أحد.'})+(waitingOn().length?`<div class="pfoot"><button class="btn sm" data-act="follow">${ic('send')}رسالة متابعة</button></div>`:'')}),
     appt:()=>({h:'مواعيد قريبة',i:'clock',to:'cal',b:list(byDue(O.filter(t=>t.due&&t.due>T&&t.due<=addD(T,14)&&(t.type==='appt'||t.time))),5,{e:'لا مواعيد بعد اليوم خلال أسبوعين.'})}),
     family:()=>{const f=O.filter(t=>t.scope==='family');const lists=allNotes().filter(n=>liveN(n)&&n.scope==='family'&&n.kind==='list');const left=lists.reduce((a,n)=>a+(n.items||[]).filter(i=>!i.d).length,0);
       return{h:L('family'),i:'home',to:'family',b:list(byDue(f.filter(t=>t.due)).concat(f.filter(t=>!t.due)),4,{e:'لا مهام عائلية مفتوحة.'})+(lists.length?`<div class="empty" style="padding:8px 14px">${ic('cart')} ${left} عنصر في قوائم التسوق</div>`:'')}},
@@ -261,7 +262,7 @@ function homeHtml(){
   return `<div class="greet"><h2>${hi}${nm?' يا '+esc(nm):''}</h2><span class="mut small">${esc(fFull.format(new Date()))}</span></div>
 <div class="kpis"><a class="kpi ${c.late?'hot':''}" href="#today"><b>${c.late}</b><span>متأخرة</span></a><a class="kpi" href="#today"><b>${c.tod}</b><span>مستحقة اليوم</span></a><a class="kpi warn" href="#all" data-act="kpiwait"><b>${c.wait}</b><span>${esc(L('waiting'))}</span></a><a class="kpi" href="#cal"><b>${apptN}</b><span>مواعيد خلال ٧ أيام</span></a></div>
 <a class="kmini" href="#review">${ic('check')}<span>${doneW?`أنجزت ${esc(tasksN(doneW))} هذا الأسبوع`:'لم تُنجز مهام هذا الأسبوع بعد'}</span><span class="mut">المراجعة الأسبوعية ‹</span></a>
-<div class="dash">${panels||'<div class="empty">كل الأقسام مخفية. اضغط زر التخصيص بالأعلى.</div>'}</div>`;
+${backupCard()}<div class="dash">${panels||'<div class="empty">كل الأقسام مخفية. اضغط زر التخصيص بالأعلى.</div>'}</div>`;
 }
 
 /* حفظ حالة أقسام التفاصيل (مفتوحة/مطوية) */
@@ -388,7 +389,7 @@ function renderDetail(){
 <textarea class="dtitle" id="dTitle" rows="1" aria-label="عنوان المهمة">${esc(t.title)}</textarea>
 ${t.rep||t.ser?`<div class="recbar"><span>${ic('rep')} مهمة متكررة. التعديلات تُطبَّق على:</span><div class="opts">${[['one','هذه المرة فقط'],['future','هذه وما بعدها'],['all','كل التكرارات']].map(([k,x])=>`<button class="opt ${ui.recScope===k?'on':''}" data-act="recscope" data-v="${k}">${x}</button>`).join('')}</div></div>`:''}
 <div class="fld"><span class="lb">الحالة${each&&openPid?' في هذا المشروع':''}</span><div class="opts">${ST_KEYS.map(s=>`<button class="opt ${st===s?'on':''}" data-act="dstatus" data-v="${s}">${esc(L(s))}</button>`).join('')}</div></div>
-${st==='waiting'?`<div class="fld"><label for="dWait">بانتظار من؟</label><input class="inp" id="dWait" value="${esc(t.waitFor)}" placeholder="مثلاً: الاستشاري، المالية" list="pplList"></div>`:''}
+${st==='waiting'?`<div class="fld"><label for="dWait">بانتظار من؟</label><input class="inp" id="dWait" value="${esc(t.waitFor)}" placeholder="مثلاً: الاستشاري، المالية" list="pplList">${t.waitFor?`<div class="btns" style="margin-top:6px"><button class="btn sm" data-act="follow" data-v="${esc(t.waitFor)}">${ic('send')}رسالة متابعة</button></div>`:''}</div>`:''}
 <div class="fld"><span class="lb">الأولوية</span><div class="opts">${[4,3,2,1,0].map(p=>`<button class="opt ${pri(t)===p?'on':''}" data-act="dpri" data-v="${p}">${p>=1?`<span class="dot" style="background:${PRI_C[p]}"></span>`:''}${esc(PRI(p))}</button>`).join('')}</div></div>
 <div class="fld"><span class="lb">موعد سريع</span><div class="opts">${[[today(),'اليوم'],[addD(today(),1),'غداً'],[addD(weekStart(today()),7),'الأسبوع القادم']].map(([d,x])=>`<button class="opt ${t.due===d?'on':''}" data-act="dquick" data-v="${d}">${x}</button>`).join('')}${t.due?`<button class="opt" data-act="dquick" data-v="">بلا موعد</button>`:''}</div></div>
 <div class="fld grid2"><div><label for="dDue">الاستحقاق</label><input class="inp" type="date" id="dDue" value="${esc(t.due)}"></div><div><label for="dTime">الوقت</label><input class="inp" type="time" id="dTime" value="${esc(t.time)}"></div></div>
@@ -431,16 +432,15 @@ ${t.deleted||t.archived?`<div class="dfoot"><button class="btn sm" data-act="dre
 }
 
 /* ---------- قائمة الإجراءات السريعة ---------- */
-function taskMenuHtml(t,pid){
-  const T=today();const st=statusIn(t,pid);
-  return `<div class="mt">${esc(t.title.slice(0,40))}</div>
-<button data-m="toggle">${ic('check')}${doneIn(t,pid)?'إلغاء الإنجاز':'إنجاز'}</button>
-<div class="mt">تأجيل / تعديل التاريخ</div><div class="mrow2"><button data-m="due:${T}">اليوم</button><button data-m="due:${addD(T,1)}">غداً</button><button data-m="due:${addD(weekStart(T),7)}">الأسبوع القادم</button><button data-m="pickdate">تاريخ…</button>${t.due?`<button data-m="due:">بلا موعد</button>`:''}</div>
-<div class="mt">الأولوية</div><div class="mrow2">${[4,3,2,1,0].map(p=>`<button data-m="pri:${p}" ${pri(t)===p?'style="border-color:var(--pri);color:var(--pri);font-weight:700"':''}>${p?`<span class="dot" style="background:${PRI_C[p]}"></span>`:''}${esc(PRI(p))}</button>`).join('')}</div>
-<div class="mt">الحالة</div><div class="mrow2">${ST_KEYS.filter(s=>s!=='done').map(s=>`<button data-m="st:${s}" ${st===s?'style="border-color:var(--pri);color:var(--pri);font-weight:700"':''}>${esc(L(s))}</button>`).join('')}</div><hr>
-<button data-m="move">${ic('move')}نقل إلى…</button><button data-m="dup">${ic('copy')}نسخ المهمة</button>
-${t.deleted||t.archived?`<button data-m="restore">${ic('undo')}استعادة</button>`:`<button data-m="arch">${ic('archive')}أرشفة</button>`}
-<button data-m="del" class="del">${ic('trash')}${t.deleted?'حذف نهائي':'حذف'}</button>`;
+function taskMenuHtml(t,pid,board){
+  const T=today(),st=statusIn(t,pid);
+  if(t.deleted||t.archived)return `<div class="mt" style="font-size:14px;color:var(--ink)">${esc(t.title)}</div><button data-m="restore">${ic('undo')}استعادة</button><button data-m="del" class="del">${ic('trash')}${t.deleted?'حذف نهائي':'حذف'}</button>`;
+  /* التأجيل والنقل والحذف فقط، وبقية الإجراءات داخل المهمة. في اللوحة تبقى الحالة لأنها طريقة النقل بين الأعمدة على الجوال */
+  return `<div class="mt" style="font-size:14px;color:var(--ink)">${esc(t.title)}</div>
+<div class="mt">تأجيل</div><div class="mrow2">${t.due!==T?`<button data-m="due:${T}">اليوم</button>`:''}<button data-m="due:${addD(T,1)}">غداً</button><button data-m="due:${addD(weekStart(T),7)}">الأسبوع القادم</button><button data-m="pickdate">تاريخ…</button>${t.due?`<button data-m="due:">بلا موعد</button>`:''}</div>
+${board?`<div class="mt">الحالة</div><div class="mrow2">${ST_KEYS.map(s=>`<button data-m="st:${s}" ${st===s?'style="border-color:var(--pri);color:var(--pri);font-weight:700"':''}>${esc(L(s))}</button>`).join('')}</div>`:''}<hr>
+<button data-m="move">${ic('move')}نقل إلى…</button>
+<button data-m="del" class="del">${ic('trash')}حذف</button>`;
 }
 function applyTaskAction(ids,m,pid){
   const one=ids.length===1?S.t[ids[0]]:null;
@@ -549,7 +549,7 @@ document.addEventListener('pointercancel',()=>endDrag(true));
 /* ---------- الأحداث ---------- */
 function rowMenu(btn){
   const row=btn.closest('[data-id]');const id=row.dataset.id,pid=row.dataset.pid||null;const t=S.t[id];if(!t)return;
-  popMenu(btn,taskMenuHtml(t,pid),m=>{
+  popMenu(btn,taskMenuHtml(t,pid,!!row.closest('.cards')),m=>{
     if(m==='toggle'){const was=doneIn(t,pid);const before=clone(t);const c=setDone(id,pid,!was);if(!was)toast('أُنجزت «'+t.title+'»',()=>{if(c)hardDrop('t',c);put('t',before)});return}
     applyTaskAction([id],m,pid)});
 }
@@ -589,6 +589,9 @@ document.addEventListener('click',e=>{
   if(act==='revpick'){revPick=revPick===a.dataset.v||!a.dataset.v?null:a.dataset.v;render();return}
   if(act==='dec'){decide(a.closest('.dec').dataset.id,a.dataset.v,a);return}
   if(act==='emptytrash'){const ts=allTasks().filter(t=>t.deleted),ns=allNotes().filter(n=>n.deleted);confirmBox('تفريغ المحذوفات؟','ستُحذف '+[ts.length?tasksN(ts.length):'',ns.length?ns.length+(ns.length===1?' ملاحظة':' من الملاحظات'):''].filter(Boolean).join(' و')+' نهائياً.','حذف نهائي',()=>{for(const t of ts)hardDrop('t',t.id);for(const n of ns)hardDrop('n',n.id);toast('فُرّغت المحذوفات')});return}
+  if(act==='follow'){followDialog(a.dataset.v);return}
+  if(act==='bknow'){saveBackup();return}
+  if(act==='bklater'){backupLater();render();return}
   if(act==='reopen'){location.reload();return}
   if(act==='famlostok'){store.famLost='';renderSync();return}
   if(act==='nrestore'){const n=S.n[a.closest('[data-nid]').dataset.nid];if(n){editN(n.id,x=>delete x.deleted);toast('استُعيدت الملاحظة',null,()=>{location.hash='n-'+n.id})}return}
@@ -875,15 +878,19 @@ const holding=()=>held&&Date.now()-held<4000;
 /* وحقل يُكتب فيه داخل الصفحة لا يُستبدل حتى يخرج منه المؤشر، وإلا ضاع النص وأُغلقت لوحة المفاتيح */
 const typing=()=>{const a=document.activeElement;return!!a&&$('#content').contains(a)&&a.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]')};
 const syncRender=()=>{syncDue=true;if(!syncT)syncT=setTimeout(function go(){if(holding()||typing()){if(typing())renderSync();syncT=setTimeout(go,holding()?120:400);return}syncT=0;if(syncDue){syncDue=false;render()}},16)};
+UI.syncRender=syncRender;
 addEventListener('pointerdown',()=>{held=Date.now()},true);
 for(const t of ['pointerup','touchend','touchcancel'])addEventListener(t,e=>{if(!e.touches?.length)setTimeout(()=>{held=0},60)},true);
 addEventListener('pointercancel',e=>{if(e.pointerType!=='touch')held=0},true);
-connect(()=>{syncRender();if(!purged&&store.ready){purged=true;setTimeout(purgeTrash,3000)}});
+connect(()=>{pushStart();syncRender();if(!purged&&store.ready){purged=true;setTimeout(purgeTrash,3000)}});
 startReminders();
-const oid=new URLSearchParams(location.search).get('open');if(oid)setTimeout(()=>S.t[oid]&&openDetail(oid),1500);
+const oid=new URLSearchParams(location.search).get('open');if(oid){
+  /* الفتح من الإشعار: قد تتأخر البيانات على جوال بطيء أو قبل الدخول */
+  const t0=Date.now();const go=()=>{if(S.t[oid]&&store.ready){if(!openId)openDetail(oid);return}if(Date.now()-t0<6e4)setTimeout(go,300)};setTimeout(go,300)}
 export {match,sortT,sectionsFor,viewInfo,closeDetail,renderDetail};
 /* التطبيق المفتوح منذ الأمس: تتحدث «اليوم» و«متأخرة» عند تغيّر التاريخ أو العودة للتطبيق */
 let shownDay=today();
 const dayTick=()=>{if(!document.hidden&&today()!==shownDay){shownDay=today();syncRender()}};
 setInterval(dayTick,60000);document.addEventListener('visibilitychange',dayTick);
+takeShared();
 window.__started?.();

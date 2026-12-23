@@ -574,3 +574,7 @@ body:has(.modal:not([data-menu-scrim])) .toast{bottom:auto;top:calc(14px + env(s
 .top .sub>*{flex:none}
 @media(max-width:400px){.msync:has(.sd.busy) #msTxt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.msync:has(.sd.busy){padding:0 10px}}
 @media(max-width:520px){.filters:has(#nscope) .search{flex:1 1 100%}.filters:has(#nscope) .fsel{flex:1 1 40%;min-width:0;max-width:100%}}
+
+.pfoot{padding:8px 14px 12px;border-top:1px solid var(--line)}
+#bkCard{margin:0 0 14px;align-items:center;flex-wrap:wrap}
+.modal textarea.inp{height:auto;padding:10px 12px;line-height:1.7;resize:vertical}

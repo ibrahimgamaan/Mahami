@@ -152,6 +152,11 @@ export function stepDue(x,t){
 export function nextDue(due,t){const T=today();let d=stepDue(due||T,t),g=0;while(d<T&&g++<800)d=stepDue(d,t);return d}
 /* تكرارات متوقعة (للتقويم فقط، لا تُحفظ) */
 export function occurrences(t,from,to){const out=[];if(!t.rep||!t.due||isClosed(t))return out;let d=t.due,g=0;while(d<=to&&g++<400){if(d>=from&&d!==t.due)out.push(d);d=stepDue(d,t)}return out}
+/* مواعيد تذكير المهمة. المفتاح نفسه يستخدمه التطبيق وخدمة الإرسال حتى لا يصل التذكير مرتين */
+export const remKey=(t,m,n)=>t.id+'|'+t.due+'|'+(t.time||'')+'|'+m+'|'+n;
+export const remBase=t=>new Date(t.due+'T'+(t.time||'09:00')+':00').getTime();
+export function remindersOf(t){if(!isOpen(t)||!t.due||!(t.rem||[]).length)return[];const o=[];for(const m of t.rem)for(let n=0;n<=(t.remEvery?12:0);n++)o.push({k:remKey(t,m,n),at:remBase(t)-m*6e4+n*(t.remEvery||0)*6e4,m});return o}
+export const reminderBody=(t,m)=>(t.time?fTime(t.time)+' · ':'')+scopeText(t)[2]+' · '+(m>0?(m>=1440?'غداً':'بعد '+(m>=60?m/60+' ساعة':m+' دقيقة')):m<0?'متأخرة':'الآن');
 export const TPL=['title','notes','pri','time','scope','pids','mode','steps','owner','ppl','appr','links','rem','remEvery','sec','type','rep','repDays','repN','repU'];
 export const pick=(o,ks)=>{const r={};for(const k of ks)if(o[k]!==undefined)r[k]=clone(o[k]);return r};
 
