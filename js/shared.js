@@ -21,3 +21,6 @@ export function noteCard(n){
   const sc=n.scope==='some'?(n.pids||[]).map(pname).filter(Boolean).join('، '):n.scope==='family'?L('family'):n.scope==='personal'?L('personal'):L('company');
   return `<button class="ncard" data-act="opennote" data-id="${esc(n.id)}"><b>${n.pinned?ic('pin'):''}${n.kind==='list'?ic('cart'):''}${esc(n.title||'بلا عنوان')}</b><p>${esc(txt)}</p><div class="meta"><span class="chip">${esc(sc)}</span>${(n.tags||[]).slice(0,3).map(t=>`<span class="tagc">${esc(t)}</span>`).join('')}<span class="chip">${ago(n.updatedAt||n.createdAt)}</span></div></button>`;
 }
+
+/* أسئلة الالتباس في الإضافة السريعة: يختار المستخدم بدل التخمين الصامت */
+export const askChips=(r,ans)=>(r.ask||[]).map(a=>`<span class="chip pill ask ${a.done?'done':''}" role="group" aria-label="${esc(a.q)}">${a.done?'':`<b>${esc(a.q)}</b>`}${a.opts.map(x=>{const v=JSON.stringify(x.v),on=ans[a.id]===v||(!a.done&&a.def&&JSON.stringify(a.def)===v);return `<button type="button" class="${on?'on':''}" data-ans="${esc(a.id)}" data-v='${esc(v)}' aria-pressed="${on}">${esc(x.t)}</button>`}).join('')}</span>`).join('');

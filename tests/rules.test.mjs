@@ -8,7 +8,7 @@ import {doc,getDoc,setDoc,updateDoc,deleteDoc,arrayUnion,arrayRemove,deleteField
 let env;
 const OWNER={uid:'owner',email:'owner@x.com'},MEM={uid:'mem',email:'mem@x.com'},MEM2={uid:'mem2',email:'mem2@x.com'},
   INV={uid:'inv',email:'inv@x.com'},OUT={uid:'out',email:'out@x.com'};
-const db=u=>env.authenticatedContext(u.uid,{email:u.email}).firestore();
+const db=u=>env.authenticatedContext(u.uid,{email:u.email,email_verified:u.verified!==false}).firestore();
 const SP='spaces/s1';
 
 before(async()=>{env=await initializeTestEnvironment({projectId:'mahami-rules-test',
@@ -141,4 +141,10 @@ test('إعادة إنشاء المساحة بعد دعوة الأعضاء تُر
   await assertSucceeds(updateDoc(r,{emails:arrayUnion('inv@x.com'),_new:deleteField()}));
   await assertSucceeds(updateDoc(doc(db(INV),'spaces/s2'),{members:arrayUnion('inv'),'names.inv':'مدعو'}));
   await assertFails(setDoc(r,d));
+});
+
+test('بريد غير موثّق لا يرى الدعوة ولا ينضم بها',async()=>{
+  const fake={uid:'fake',email:'inv@x.com',verified:false};
+  await assertFails(getDoc(doc(db(fake),SP)));
+  await assertFails(updateDoc(doc(db(fake),SP),{members:arrayUnion('fake'),'names.fake':'منتحل'}));
 });

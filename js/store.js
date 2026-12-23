@@ -12,7 +12,7 @@ if(EMU){connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true})
 const gProv=new GoogleAuthProvider();gProv.setCustomParameters({prompt:'select_account'});
 
 export const store={mode:'boot',user:null,resolved:false,ready:false,stale:false,err:'',pend:0,lastSync:0,base:'',
-  fam:null,famReady:false,invites:[],spacesErr:'',famSub:null,unsent:false,failed:[]};
+  fam:null,famReady:false,invites:[],spacesErr:'',famSub:null,unsentU:false,unsentF:false,get unsent(){return this.unsentU||this.unsentF},failed:[]};
 let unsubs=[],famUnsub=null,snapTimer=null,onChange=()=>{};
 const notify=()=>onChange();
 
@@ -94,7 +94,7 @@ IO.write=(k,o,prev,id)=>{
 /* ---------- نسخة محلية للفتح السريع ---------- */
 let lsT=null;
 function saveLocalSoon(){clearTimeout(lsT);lsT=setTimeout(saveLocal,400)}
-function saveLocal(){if(store.mode!=='db')return;try{localStorage.setItem('mt-data',JSON.stringify(S))}catch(e){}}
+function saveLocal(){if(store.mode!=='db')return;try{localStorage.setItem('mt-data',JSON.stringify(S))}catch(e){/* امتلأ التخزين: نحذف النسخة القديمة حتى لا تظهر بيانات قديمة عند الفتح. البيانات نفسها محفوظة لدى Firestore */try{localStorage.removeItem('mt-data')}catch(e2){}}}
 export function loadLocal(){try{const j=JSON.parse(localStorage.getItem('mt-data')||'null');if(j){S.p=j.p||{};S.t=j.t||{};S.n=j.n||{};S.meta=j.meta||{};for(const t of Object.values(S.t))normTask(t)}}catch(e){}}
 function clearData(){dirty.clear();delete lastSnap.u;delete lastSnap.f;S.p={};S.t={};S.n={};S.meta={};try{localStorage.removeItem('mt-data')}catch(e){}}
 
@@ -118,7 +118,7 @@ function applySnap(src,snap){
   saveLocalSoon();
 }
 function onUserSnap(snap){
-  store.unsent=snap.metadata.hasPendingWrites;
+  store.unsentU=snap.metadata.hasPendingWrites;
   if(!snap.metadata.fromCache){clearTimeout(snapTimer);store.stale=false;store.ready=true}
   else if(!store.ready&&snap.empty)return;
   else store.ready=true;
@@ -129,9 +129,9 @@ function onUserSnap(snap){
 function listenFamily(sp){
   if(famUnsub){famUnsub();famUnsub=null}
   delete lastSnap.f;
-  if(!sp){for(const k of ['t','n'])for(const id of Object.keys(S[k]))if(S[k][id]._src==='f')delete S[k][id];store.famReady=false;return}
+  if(!sp){for(const k of ['t','n'])for(const id of Object.keys(S[k]))if(S[k][id]._src==='f')delete S[k][id];store.famReady=false;store.unsentF=false;return}
   let tries=0;
-  const start=()=>{famUnsub=onSnapshot(collection(fdb,'spaces/'+sp.id+'/items'),{includeMetadataChanges:true},s=>{store.famReady=true;store.spacesErr='';tries=0;applySnap('f',s);if(store.ready)migrateFamily();notify()},e=>{
+  const start=()=>{famUnsub=onSnapshot(collection(fdb,'spaces/'+sp.id+'/items'),{includeMetadataChanges:true},s=>{store.famReady=true;store.unsentF=s.metadata.hasPendingWrites;store.spacesErr='';tries=0;applySnap('f',s);if(store.ready)migrateFamily();notify()},e=>{
     /* بعد الانضمام مباشرة قد يسبق الطلبُ اعتمادَ العضوية على الخادم، فنعيد المحاولة */
     if(e.code==='permission-denied'&&tries++<6&&store.fam?.id===sp.id){setTimeout(()=>{if(store.fam?.id===sp.id)start()},1500*tries);return}
     store.spacesErr=e.code||'error';notify()})};
@@ -182,7 +182,7 @@ export function connect(cb){
     const em=(u.email||'').toLowerCase();
     if(em)unsubs.push(onSnapshot(query(collection(fdb,'spaces'),where('emails','array-contains',em)),s=>{
       store.invites=s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>!(x.members||[]).includes(u.uid));notify();
-    },()=>{}));
+    },e=>{store.spacesErr=store.spacesErr||e.code||'error';notify()}));
   });
 }
 export function login(){
@@ -209,6 +209,7 @@ export function removeMember(uid,email){return updateDoc(doc(fdb,'spaces',store.
 
 /* ---------- حذف كل البيانات ---------- */
 export async function wipeAll(){
+  if(!navigator.onLine)throw{code:'offline'};
   const snap=await getDocs(collection(fdb,store.base));
   let b=writeBatch(fdb),n=0;
   for(const d of snap.docs){b.delete(d.ref);if(++n%400===0){await b.commit();b=writeBatch(fdb)}}

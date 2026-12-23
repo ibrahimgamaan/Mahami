@@ -1,10 +1,10 @@
 /* مهامي: الشاشات الرئيسية والتفاعل */
 import * as C from './core.js';
-import {sortT,DASH,dashCfg,noteCard} from './shared.js';
+import {sortT,DASH,dashCfg,noteCard,askChips} from './shared.js';
 import {$,$$,esc,ic,nid,clone,S,ui,F,IO,L,DEF_L,saveUi,today,addD,addM,diffD,parseD,ymd,fW,fDM,fDMs,fFull,fTime,ago,tasksN,weekStart,
   projects,pname,pnums,people,person,allTasks,live,pidsOf,isMulti,isEach,isWork,isDone,isClosed,isOpen,doneIn,statusIn,inProject,isLate,pri,PRI,PRI_C,
   put,hardDrop,putMeta,edit,addLog,addPerson,setDone,setStatus,newTask,softDelete,restore,spawnNext,REP,repText,nextDue,TPL,pick,ST_KEYS,BOARD_ST,
-  scopeText,scopeChip,dueLabel,parseQuick,resolveTag,norm,nd,initials,newNote,allNotes,liveN,noteText,PSTAT,COLORS,openTasks,WDN} from './core.js';
+  scopeText,scopeChip,dueLabel,parseQuick,resolveTag,norm,nd,initials,newNote,editN,allNotes,liveN,noteText,PSTAT,COLORS,openTasks,WDN} from './core.js';
 import {store,connect,login,loadLocal} from './store.js';
 import {UI,toast,modal,confirmBox,promptBox,popMenu,closeMenu,rowHtml,ringSvg,isPhone} from './ui.js';
 import {calendarHtml,notesHtml,noteEditorHtml,bindNoteEditor,settingsHtml,bindSettings,familyHtml,openSearch,startReminders,projectDialog,importDialog,seed,welcomeHtml,loginHtml,syncDialog,noteToTasks,noteGuard,refreshNote} from './pages.js';
@@ -208,6 +208,8 @@ function listHtml(v){
     const mk=v+'|'+s.k,lim=moreRows[mk]||(budget>0?Math.min(PAGE,Math.max(budget,10)):5),shown=ts.length>lim?ts.slice(0,lim):ts;budget-=shown.length;
     h+=`<div class="sec"><h2 class="${s.hot?'hot':''}">${s.dot?`<span class="dot" style="background:${esc(s.dot)}"></span>`:''}${esc(s.h)} <span class="c">${ts.length}</span></h2>${ts.length?`<div class="list" data-drop="${esc(s.k)}"${nod||shown!==ts?' data-nodrag="1"':''}>${shown.map(t=>rowHtml(t,pid||s.pid,{nodrag:nod||shown!==ts})).join('')}</div>${shown!==ts?`<button class="morebtn" data-act="morerows" data-v="${esc(mk)}">${ic('chev')}عرض ${Math.min(PAGE*2,ts.length-lim)} أخرى من ${ts.length-lim} متبقية</button>`:''}`:`<div class="list"><div class="empty">لا توجد مهام هنا. أضف من الشريط${isPhone()?' بالأسفل':' بالأعلى'}.</div></div>`}</div>`;
   }
+  const dn=v==='trash'?allNotes().filter(n=>n.deleted).sort((a,b)=>b.deleted-a.deleted):[];
+  if(dn.length){if(!total)h='';total+=dn.length;h+=`<div class="sec"><h2>الملاحظات والقوائم <span class="c">${dn.length}</span></h2><div class="plist" style="max-height:none">${dn.map(n=>`<div class="prow" data-nid="${esc(n.id)}">${ic(n.kind==='list'?'cl':'note')}<span style="flex:1;min-width:0">${esc(n.title||noteText(n).trim().slice(0,60)||'بلا عنوان')}</span><button class="btn sm" data-act="nrestore">استعادة</button><button class="icb" data-act="npurge" aria-label="حذف نهائي">${ic('trash')}</button></div>`).join('')}</div></div>`}
   if(!total&&(hideEmpty||v==='trash'||v==='archive'))h=`<div class="empty">${ic(v==='trash'?'trash':v==='done'?'check':v==='archive'?'archive':'sun')}${fActive()?'لا توجد نتائج مطابقة للفلاتر.':emptyMsg(v)}</div>`;
   if(v==='trash'&&total)h=`<div class="btns" style="margin-top:10px"><button class="btn sm del" data-act="emptytrash">${ic('trash')}تفريغ المحذوفات</button></div>`+h;
   if(v==='done'){const old=allTasks().filter(t=>live(t)&&isClosed(t)&&(t.doneAt||0)<Date.now()-90*864e5).length;if(old)h+=`<div class="sec"><button class="btn sm" data-act="archold">${ic('archive')}أرشفة المنجزة الأقدم من ٩٠ يوماً (${old})</button></div>`}
@@ -450,7 +452,7 @@ function applyTaskAction(ids,m,pid){
   if(m==='move'){moveDialog(ids);return}
   if(m==='dup'){for(const id of ids){const t=S.t[id];const c={...clone(t),id:nid(),title:t.title+(ids.length===1?' (نسخة)':''),done:false,doneP:{},status:'new',doneAt:null,createdAt:Date.now(),order:(t.order||0)+.5,log:[]};delete c.ser;delete c.serT;delete c._src;addLog(c,'نُسخت من مهمة أخرى');put('t',c)}toast(ids.length>1?'نُسخت '+tasksN(ids.length):'نُسخت المهمة');return}
   if(m==='arch'){const bs=ids.map(i=>clone(S.t[i]));for(const id of ids)edit(id,x=>x.archived=Date.now(),'أُرشفت');toast(ids.length>1?'أُرشفت '+tasksN(ids.length):'أُرشفت «'+bs[0].title+'»',()=>bs.forEach(b=>put('t',b)));return}
-  if(m==='restore'){for(const id of ids)restore(id);toast('استُعيدت');return}
+  if(m==='restore'){const lost=ids.some(i=>S.t[i]?.scope==='some'&&!(S.t[i].pids||[]).some(p=>S.p[p]));for(const id of ids)restore(id);toast(lost?'استُعيدت إلى «'+L('company')+'» لأن مشروعها محذوف':'استُعيدت');return}
   if(m==='del'){
     if(one&&one.deleted){confirmBox('حذف نهائي؟','ستُحذف «'+one.title+'» ولا يمكن استعادتها.','حذف نهائي',()=>{if(openId===one.id)closeDetail();hardDrop('t',one.id)});return}
     const bs=ids.map(i=>clone(S.t[i]));for(const id of ids)softDelete(id);if(ids.includes(openId))closeDetail();
@@ -586,13 +588,15 @@ document.addEventListener('click',e=>{
   if(act==='revwk'){const v=+a.dataset.v;ui.revOff=v===0?0:(ui.revOff||0)+v;revPick=null;saveUi();render();return}
   if(act==='revpick'){revPick=revPick===a.dataset.v||!a.dataset.v?null:a.dataset.v;render();return}
   if(act==='dec'){decide(a.closest('.dec').dataset.id,a.dataset.v,a);return}
-  if(act==='emptytrash'){const ts=allTasks().filter(t=>t.deleted);confirmBox('تفريغ المحذوفات؟','ستُحذف '+tasksN(ts.length)+' نهائياً.','حذف نهائي',()=>{for(const t of ts)hardDrop('t',t.id);toast('فُرّغت المحذوفات')});return}
+  if(act==='emptytrash'){const ts=allTasks().filter(t=>t.deleted),ns=allNotes().filter(n=>n.deleted);confirmBox('تفريغ المحذوفات؟','ستُحذف '+[ts.length?tasksN(ts.length):'',ns.length?ns.length+(ns.length===1?' ملاحظة':' من الملاحظات'):''].filter(Boolean).join(' و')+' نهائياً.','حذف نهائي',()=>{for(const t of ts)hardDrop('t',t.id);for(const n of ns)hardDrop('n',n.id);toast('فُرّغت المحذوفات')});return}
+  if(act==='nrestore'){const n=S.n[a.closest('[data-nid]').dataset.nid];if(n){editN(n.id,x=>delete x.deleted);toast('استُعيدت الملاحظة',null,()=>{location.hash='n-'+n.id})}return}
+  if(act==='npurge'){const n=S.n[a.closest('[data-nid]').dataset.nid];if(n)confirmBox('حذف نهائي؟','ستُحذف «'+(n.title||'بلا عنوان')+'» ولا يمكن استعادتها.','حذف نهائي',()=>hardDrop('n',n.id));return}
   if(act==='archold'){const old=allTasks().filter(t=>live(t)&&isClosed(t)&&(t.doneAt||0)<Date.now()-90*864e5);for(const t of old)edit(t.id,x=>x.archived=Date.now(),'أُرشفت',true);render();toast('أُرشفت '+tasksN(old.length));return}
   if(act==='joinfam'){import('./store.js').then(s=>s.joinFamily(a.dataset.v)).then(()=>toast('انضممت إلى مساحة العائلة')).catch(er=>toast('تعذر الانضمام: '+(er.code||'')));return}
   if(act==='kpiwait'){F.st='waiting'}
   if(!openId)return;const t=S.t[openId];if(!t)return;
   if(act==='dmenu'){popMenu(a,`<button data-m="move">${ic('move')}نقل إلى…</button><button data-m="dup">${ic('copy')}نسخ المهمة</button>${t.deleted||t.archived?`<button data-m="restore">${ic('undo')}استعادة</button>`:`<button data-m="arch">${ic('archive')}أرشفة</button>`}<hr><button data-m="del" class="del">${ic('trash')}${t.deleted?'حذف نهائي':'حذف'}</button>`,m=>{
-    const id2=openId;if(m==='restore'){restore(id2);renderDetail();return}if(m==='arch'){closeDetail();applyTaskAction([id2],'arch');return}if(m==='del'){if(!t.deleted)closeDetail();applyTaskAction([id2],'del');return}applyTaskAction([id2],m,openPid)});return}
+    const id2=openId;if(m==='restore'){applyTaskAction([id2],'restore');renderDetail();return}if(m==='arch'){closeDetail();applyTaskAction([id2],'arch');return}if(m==='del'){if(!t.deleted)closeDetail();applyTaskAction([id2],'del');return}applyTaskAction([id2],m,openPid)});return}
   if(act==='dquick'){const v=a.dataset.v;recEdit(x=>{x.due=v;if(!v)x.time='';if(x.status==='postponed'&&v)x.status='new'},v?'الموعد: '+fDM.format(parseD(v)):'أُزيل الموعد');renderDetail();return}
   if(act==='recscope'){ui.recScope=a.dataset.v;saveUi();renderDetail();return}
   if(act==='dstatus'){const before=clone(t);const c=setStatus(openId,a.dataset.v,openPid);if(c){closeDetail();render();toast('أُنجزت «'+t.title+'»، وأُنشئت التالية',()=>{hardDrop('t',c);put('t',before)},()=>openDetail(c))}else renderDetail();return}
@@ -713,6 +717,7 @@ function quickToTask(r){
   if(r.time&&!o.rem)o.rem=S.meta.defRem===false?[]:[0];
   return o;
 }
+UI.quickToTask=quickToTask;
 let qForced=null,qWarned='',qAns={},qAsked='';
 const parseQ=v=>{const r=C.applyAnswers(parseQuick(v),qAns);r.forced=qForced;return r};
 const openAsks=r=>(r.ask||[]).filter(a=>!a.done);
@@ -728,11 +733,10 @@ function preview(){
   if(r.bad)ch.push(`<span class="chip pill late">لا يوجد مشروع «${esc(r.bad)}»</span>`);
   if(!r.tags.length&&!qForced)for(const s of r.sug.slice(0,3))ch.push(`<span class="chip pill sug" data-sug='${esc(JSON.stringify(s.pid?{scope:'some',pids:[s.pid]}:{scope:s.scope}))}'>هل تقصد ${esc(s.t)}؟</span>`);
   if(qForced)ch.push(`<button class="chip pill" data-unsug>${ic('x')}إلغاء الاقتراح</button>`);
-  /* أسئلة الالتباس: يختار المستخدم بدل التخمين الصامت */
-  for(const a of r.ask||[])ch.push(`<span class="chip pill ask ${a.done?'done':''}" role="group" aria-label="${esc(a.q)}">${a.done?'':`<b>${esc(a.q)}</b>`}${a.opts.map(x=>{const on=qAns[a.id]===JSON.stringify(x.v)||(!a.done&&a.def&&JSON.stringify(a.def)===JSON.stringify(x.v));return `<button type="button" class="${on?'on':''}" data-ans="${esc(a.id)}" data-v='${esc(JSON.stringify(x.v))}' aria-pressed="${on}">${esc(x.t)}</button>`}).join('')}</span>`);
+  ch.push(askChips(r,qAns));
   $('#qprev').innerHTML=ch.join('');
 }
-document.addEventListener('pointerdown',e=>{const an=e.target.closest('[data-ans]');if(an){e.preventDefault();qAns={...qAns,[an.dataset.ans]:an.dataset.v};preview();qIn.focus();return}const s=e.target.closest('[data-sug]');if(s){e.preventDefault();qForced=JSON.parse(s.dataset.sug);preview();qIn.focus()}const u=e.target.closest('[data-unsug]');if(u){e.preventDefault();qForced=null;preview()}});
+document.addEventListener('pointerdown',e=>{const an=e.target.closest('#qprev [data-ans]');if(an){e.preventDefault();qAns={...qAns,[an.dataset.ans]:an.dataset.v};preview();qIn.focus();return}const s=e.target.closest('[data-sug]');if(s){e.preventDefault();qForced=JSON.parse(s.dataset.sug);preview();qIn.focus()}const u=e.target.closest('[data-unsug]');if(u){e.preventDefault();qForced=null;preview()}});
 let acItems=[],acIdx=0,acTok=null;
 function hideAc(){$('#ac').hidden=true;acItems=[];acTok=null;$('#qprev').style.visibility=''}
 function showAc(){
@@ -862,7 +866,9 @@ let purged=false;
 /* تحديثات المزامنة تُجمع في رسمة واحدة، وتنتظر رفع الإصبع: لو رُسمت الصفحة أثناء اللمس لاستُبدل الزر تحته وضاعت الضغطة أو السحبة */
 let held=0,syncDue=false,syncT=0;
 const holding=()=>held&&Date.now()-held<4000;
-const syncRender=()=>{syncDue=true;if(!syncT)syncT=setTimeout(function go(){if(holding()){syncT=setTimeout(go,120);return}syncT=0;if(syncDue){syncDue=false;render()}},16)};
+/* وحقل يُكتب فيه داخل الصفحة لا يُستبدل حتى يخرج منه المؤشر، وإلا ضاع النص وأُغلقت لوحة المفاتيح */
+const typing=()=>{const a=document.activeElement;return!!a&&$('#content').contains(a)&&a.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]')};
+const syncRender=()=>{syncDue=true;if(!syncT)syncT=setTimeout(function go(){if(holding()||typing()){if(typing())renderSync();syncT=setTimeout(go,holding()?120:400);return}syncT=0;if(syncDue){syncDue=false;render()}},16)};
 addEventListener('pointerdown',()=>{held=Date.now()},true);
 for(const t of ['pointerup','touchend','touchcancel'])addEventListener(t,e=>{if(!e.touches?.length)setTimeout(()=>{held=0},60)},true);
 addEventListener('pointercancel',e=>{if(e.pointerType!=='touch')held=0},true);

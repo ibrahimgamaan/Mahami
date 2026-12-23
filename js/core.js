@@ -151,7 +151,9 @@ export function newTask(o){
   addLog(t,'أُنشئت');put('t',t);return t;
 }
 export function softDelete(id){edit(id,t=>t.deleted=Date.now(),'نُقلت إلى المحذوفات')}
-export function restore(id){edit(id,t=>{delete t.deleted;delete t.archived},'استُعيدت')}
+/* استعادة مهمة حُذف مشروعها: تنتقل لمهام الشركة بدل أن تبقى معلقة بلا مشروع */
+export function restore(id){const o=S.t[id];if(!o)return;const orphan=o.scope==='some'&&!(o.pids||[]).some(i=>S.p[i]);
+  edit(id,t=>{delete t.deleted;delete t.archived;if(t.scope==='some')t.pids=(t.pids||[]).filter(i=>S.p[i]);if(orphan){t.scope='company';t.pids=[]}},orphan?'استُعيدت إلى «'+L('company')+'» لأن مشروعها محذوف':'استُعيدت')}
 
 /* ---------- الملاحظات ---------- */
 export const allNotes=()=>Object.values(S.n);
