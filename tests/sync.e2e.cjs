@@ -77,6 +77,9 @@ async function raw(path){const r=await fetch('http://127.0.0.1:8080/v1/projects/
   await sleep(1500);
   ok('blocked move keeps the task in the space',!!(await raw('spaces/'+sid+'/items/t_'+fam))&&await pm.evaluate(id=>window.__emu.S.t[id]?.scope==='family',fam));
   ok('member is told why',await pm.evaluate(()=>/أنشأه غيرك/.test(window.__emu.store.err)));
+  /* حفظ بدأ قبل الخطأ ونجح بعده لا يمسح رسالة الخطأ */
+  const kept=await pm.evaluate(async id=>{const C=await import('/js/core.js');C.edit(id,t=>{t.notes='تعديل مسموح'});C.edit(id,t=>{t.scope='personal'});const t0=Date.now();while(window.__emu.store.pend&&Date.now()-t0<9000)await new Promise(r=>setTimeout(r,40));return[window.__emu.store.pend,window.__emu.store.err]},fam);
+  ok('an earlier save finishing late does not erase the message',kept[0]===0&&/أنشأه غيرك/.test(kept[1]),kept[1]);
   /* تعديل يرفضه الخادم يُحفظ في قائمة «تعديلات لم تُحفظ» */
   await pm.evaluate(async id=>{const C=await import('/js/core.js');C.edit(id,t=>{t.cby='someone-else';t.title='تعديل مرفوض'})},fam);
   ok('rejected write is listed for retry',await waitFor(pm,()=>window.__emu.store.failed.length>0,null,15000));
@@ -93,6 +96,13 @@ async function raw(path){const r=await fetch('http://127.0.0.1:8080/v1/projects/
   await pm.evaluate(async id=>{const C=await import('/js/core.js');C.softDelete(id)},fam);
   ok('member soft-deletes owner task',await waitFor(pa,id=>!!window.__emu.S.t[id]?.deleted,fam,15000));
   ok('after trash, member may purge',await pm.evaluate(async id=>{const s=await import('/js/store.js');return s.canPurge(window.__emu.S.t[id])},fam));
+
+  /* إزالة العضو: تختفي مهام المساحة عنده مع تفسير، وتبقى عند صاحبها وتبقى مهام العضو الخاصة */
+  const mine=await pm.evaluate(async()=>{const C=await import('/js/core.js');return C.newTask({title:'خاصة بالعضو',scope:'personal'}).id});await sleep(600);
+  const keep=await pa.evaluate(async()=>{const C=await import('/js/core.js');return C.newTask({title:'تبقى للمالك',scope:'family'}).id});await waitFor(pm,id=>!!window.__emu.S.t[id],keep,15000);
+  const mu=await pm.evaluate(()=>window.__emu.store.user.uid);await pa.evaluate(async([u,e])=>{const s=await import('/js/store.js');await s.removeMember(u,e)},[mu,em2]);
+  ok('removed member loses family tasks only',await waitFor(pm,([k,m])=>!window.__emu.S.t[k]&&!!window.__emu.S.t[m],[keep,mine],15000)&&await pa.evaluate(id=>!!window.__emu.S.t[id],keep));
+  ok('and is told he is no longer a member',await waitFor(pm,()=>/لم تعد عضواً/.test(document.querySelector('#banner').innerText)));
 
   ok('no page errors',!errs.length,errs.join(' | '));
   console.log(res.join('\n'));const f=res.filter(r=>r.startsWith('FAIL')).length;console.log(`${res.length-f} PASS, ${f} FAIL`);

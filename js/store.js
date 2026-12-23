@@ -29,8 +29,13 @@ const saveFailed=()=>{try{localStorage.setItem('mt-failed',JSON.stringify(store.
 const dirty=new Map(),lastSnap={};
 /* رُفض التعديل: نعود لآخر ما في الخادم */
 const settled=(key,at)=>{if(dirty.get(key)!==at)return;dirty.delete(key);for(const src in lastSnap)applySnap(src,lastSnap[src]);notify()};
-function track(pr,info){store.pend++;notify();const at=dirty.get(info?.key);return pr.then(()=>{store.err='';store.lastSync=Date.now()},e=>{
-  store.err=errText(e);
+/* رسالة الخطأ يمسحها حفظ بدأ بعدها فقط؛ حفظ أقدم ينتهي متأخراً لا يخفيها قبل أن تُقرأ */
+let errN=0;const setErr=x=>{errN++;store.err=x};
+/* إن توقفت مكتبة Firestore بخلل داخلي (كامتلاء تخزين الجهاز تماماً) لا يُحفظ شيء بعدها حتى يُعاد فتح التطبيق: نقولها بدل انتظار بلا نهاية */
+const sdkDead=x=>{if(!store.dead&&/INTERNAL ASSERTION FAILED/.test(String(x&&x.message||x))){store.dead=true;setErr('توقفت المزامنة بسبب خلل داخلي. أعد فتح التطبيق، ثم تأكد من آخر تعديل أضفته.');notify()}};
+addEventListener('error',e=>sdkDead(e.error||e.message));addEventListener('unhandledrejection',e=>sdkDead(e.reason));
+function track(pr,info){store.pend++;notify();const at=dirty.get(info?.key),seen=errN;return pr.then(()=>{if(seen===errN)store.err='';store.lastSync=Date.now()},e=>{
+  setErr(errText(e));
   if(info&&info.data)store.failed=[...store.failed.filter(f=>f.key!==info.key),{key:info.key,k:info.k,at:Date.now(),code:e&&e.code||'',title:info.data.title||info.data.name||'',data:info.data}].slice(-30),saveFailed();
   if(at!==undefined)settled(info.key,at);
 }).finally(()=>{store.pend--;notify()})}
@@ -73,7 +78,7 @@ IO.write=(k,o,prev,id)=>{
   if(!o){track(deleteDoc(doc(fdb,baseOf(oldSrc),docId)),{key:docId,k,data:null});return}
   const src=k==='meta'||k==='p'?'u':IO.srcFor(k,o);
   /* نقل عنصر عائلي خارج المساحة يحذفه منها، فلا يُسمح إلا لمن يملك حذفه */
-  if(prev&&oldSrc==='f'&&src!=='f'&&!canPurge(prev)){undirty();S[k][prev.id]=prev;store.err='لا يمكنك نقل عنصر عائلي أنشأه غيرك خارج مساحة العائلة.';notify();IO.render();return}
+  if(prev&&oldSrc==='f'&&src!=='f'&&!canPurge(prev)){undirty();S[k][prev.id]=prev;setErr('لا يمكنك نقل عنصر عائلي أنشأه غيرك خارج مساحة العائلة.');notify();IO.render();return}
   if(src==='f'&&(!prev||oldSrc!=='f'))o.cby=store.user.uid;
   o._src=src;
   const ref=doc(fdb,baseOf(src),docId),data=strip(o),info={key:docId,k,data};
@@ -169,14 +174,17 @@ export function connect(cb){
       clearData();notify();return}
     if(store.user&&store.user.uid===u.uid)return;
     store.user=u;store.mode='db';store.resolved=true;store.ready=false;store.base='users/'+u.uid+'/items';
-    try{if(localStorage.getItem('mt-uid')!==u.uid){localStorage.setItem('mt-uid',u.uid);clearData()}}catch(e){}
+    try{if(localStorage.getItem('mt-uid')!==u.uid){clearData();localStorage.setItem('mt-uid',u.uid)}}catch(e){}
     notify();
     snapTimer=setTimeout(()=>{store.stale=true;notify()},10000);
     unsubs.push(onSnapshot(collection(fdb,store.base),{includeMetadataChanges:true},onUserSnap,e=>{clearTimeout(snapTimer);store.err=e&&e.code==='permission-denied'?'لا توجد صلاحية لقراءة البيانات. تأكد من قواعد الحماية في Firestore.':'انقطع الاتصال بقاعدة البيانات ('+(e&&e.code||'')+')';notify()}));
     unsubs.push(onSnapshot(query(collection(fdb,'spaces'),where('members','array-contains',u.uid)),{includeMetadataChanges:true},s=>{
       if(s.metadata.hasPendingWrites)return;
       const sp=s.docs.map(d=>({id:d.id,...d.data()}))[0]||null;
-      const changed=(sp?.id||null)!==(store.fam?.id||null);store.fam=sp;store.spacesErr='';
+      const changed=(sp?.id||null)!==(store.fam?.id||null);
+      /* أُزيل العضو من المساحة: اختفاء المهام دون تفسير يبدو كأنه فقدان بيانات */
+      if(store.fam&&!sp&&!leaving)store.famLost=store.fam.name||'العائلة';if(sp){store.famLost='';leaving=false}
+      store.fam=sp;store.spacesErr='';
       if(changed)listenFamily(sp);notify();
     },e=>{store.spacesErr=e.code||'error';notify()}));
     const em=(u.email||'').toLowerCase();
@@ -203,7 +211,8 @@ export async function createFamily(name){
 export const inviteFamily=email=>updateDoc(doc(fdb,'spaces',store.fam.id),{emails:arrayUnion(String(email).trim().toLowerCase()),_new:deleteField()});
 export const uninvite=email=>updateDoc(doc(fdb,'spaces',store.fam.id),{emails:arrayRemove(email)});
 export function joinFamily(sid){const m=me();return updateDoc(doc(fdb,'spaces',sid),{members:arrayUnion(m.uid),['names.'+m.uid]:m.name})}
-export function leaveFamily(){const m=me();return updateDoc(doc(fdb,'spaces',store.fam.id),{members:arrayRemove(m.uid),emails:arrayRemove(m.email)})}
+let leaving=false;
+export function leaveFamily(){const m=me();leaving=true;return updateDoc(doc(fdb,'spaces',store.fam.id),{members:arrayRemove(m.uid),emails:arrayRemove(m.email)}).catch(e=>{leaving=false;throw e})}
 export function updateFamName(){if(!store.fam||!store.user)return;const m=me();updateDoc(doc(fdb,'spaces',store.fam.id),{['names.'+m.uid]:m.name}).catch(()=>{})}
 export function removeMember(uid,email){return updateDoc(doc(fdb,'spaces',store.fam.id),{members:arrayRemove(uid),emails:arrayRemove(email)})}
 

@@ -17,6 +17,19 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=8">
 <script>try{const u=JSON.parse(localStorage.getItem('mt-ui')||'{}');if(u.theme&&u.theme!=='auto')document.documentElement.dataset.theme=u.theme;if(u.density)document.documentElement.dataset.density=u.density}catch(e){}</script>
+<script>
+/* إن لم يبدأ التطبيق (مثلاً: اختلطت ملفات نسختين أثناء تحديث على شبكة بطيئة) تظهر رسالة بدل شاشة بيضاء،
+   ويُعاد التحميل حين تكتمل النسخة الجديدة، أو كل بضع ثوانٍ ثلاث مرات على الأكثر */
+(function(){var ok=false,shown=false;window.__started=function(){ok=true;try{sessionStorage.removeItem('mt-boot')}catch(e){}};
+function msg(t){var c=document.getElementById('content');if(c)c.innerHTML='<div class="empty" role="status">'+t+'<br><br><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div>'}
+function fail(){if(ok||shown)return;shown=true;var n=0;try{n=+(sessionStorage.getItem('mt-boot')||0)}catch(e){}
+if(!navigator.onLine){msg('تعذر فتح التطبيق دون اتصال. اتصل بالإنترنت مرة واحدة ليكتمل تثبيته.');addEventListener('online',function(){location.reload()});return}
+msg('جارٍ تجهيز النسخة الجديدة…');if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('controllerchange',function(){if(!ok)location.reload()});
+if(n<3)setTimeout(function(){if(ok)return;try{sessionStorage.setItem('mt-boot',n+1)}catch(e){}location.reload()},6000+n*6000);
+else msg('تعذر فتح التطبيق. تأكد من الاتصال ثم أعد المحاولة.')}
+addEventListener('error',function(e){if(!ok&&(e.target===window||(e.target&&e.target.tagName==='SCRIPT')))fail()},true);
+addEventListener('load',function(){setTimeout(fail,15000)})})();
+</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">

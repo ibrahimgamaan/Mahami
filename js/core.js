@@ -105,12 +105,17 @@ export function repText(t){
   if(t.rep==='every'){const n=t.repN||2,u=t.repU||'d';return'كل '+(n===1?UNIT[u]:n===2?{d:'يومين',w:'أسبوعين',m:'شهرين'}[u]:n+' '+{d:'أيام',w:'أسابيع',m:'أشهر'}[u])}
   return REP[t.rep];
 }
+/* يوم الشهر الأصلي للسلسلة: مهمة يوم ٣١ تصير ٢٨ في فبراير ثم تعود ٣١ في مارس، ولا تثبت على ٢٨.
+   يُعرف من أول مهمة في السلسلة، ولا يُستخدم إلا إذا كان الموعد الحالي آخر يوم في شهره */
+const dayOf=s=>+String(s).slice(8,10),lastDay=s=>{const p=parseD(s);return new Date(p.getFullYear(),p.getMonth()+1,0).getDate()};
+export function anchorDay(t){const o=S.t[t.ser]?.due;const days=[t.due,o].filter(Boolean).map(dayOf);return Math.max(0,...days)}
+function addMonths(x,n,t){const y=addM(x,n),a=anchorDay(t);if(dayOf(x)!==lastDay(x)||a<=dayOf(y))return y;return y.slice(0,8)+pad(Math.min(a,lastDay(y)))}
 export function stepDue(x,t){
   const r=t.rep;
-  if(r==='daily')return addD(x,1);if(r==='weekly')return addD(x,7);if(r==='monthly')return addM(x,1);if(r==='yearly')return addM(x,12);
+  if(r==='daily')return addD(x,1);if(r==='weekly')return addD(x,7);if(r==='monthly')return addMonths(x,1,t);if(r==='yearly')return addMonths(x,12,t);
   if(r==='work'){let y=addD(x,1);while([5,6].includes(parseD(y).getDay()))y=addD(y,1);return y}
   if(r==='days'){const ds=t.repDays?.length?t.repDays:[parseD(x).getDay()];let y=addD(x,1);for(let i=0;i<8&&!ds.includes(parseD(y).getDay());i++)y=addD(y,1);return y}
-  if(r==='every'){const n=Math.max(1,t.repN||1);return t.repU==='m'?addM(x,n):addD(x,n*(t.repU==='w'?7:1))}
+  if(r==='every'){const n=Math.max(1,t.repN||1);return t.repU==='m'?addMonths(x,n,t):addD(x,n*(t.repU==='w'?7:1))}
   return addD(x,1);
 }
 export function nextDue(due,t){const T=today();let d=stepDue(due||T,t),g=0;while(d<T&&g++<800)d=stepDue(d,t);return d}
@@ -175,7 +180,7 @@ export function scopeText(o){
 export function scopeChip(o){
   const[i,c,x,col]=scopeText(o);
   const lead=i==='dot'?`<span class="dot" style="background:${esc(col)}"></span>`:ic(i);
-  return `<span class="chip sc-${c}">${lead}${esc(x)}</span>`;
+  return `<span class="chip sc-${c}">${lead}<span class="ct">${esc(x)}</span></span>`;
 }
 export function dueLabel(t){
   if(!t.due)return null;const n=diffD(t.due,today());let x,c='';

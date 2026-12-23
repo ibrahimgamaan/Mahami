@@ -201,3 +201,18 @@ test('مدد وفترات وتكرار: عبارات واقعية',()=>{
   eq(P('اجتماع اليوم الساعة 8'),{time:'20:00',due:'2026-12-08'}); /* الثامنة صباحاً مضت */
   eq(P('اجتماع بكرة الساعة 8'),{time:'08:00',due:'2026-12-09'});
 });
+
+test('التكرار الشهري في آخر الشهر لا ينزاح',()=>{
+  const run=(first,t,n)=>{C.S.t.srs={id:'srs',due:first};let due=first;const o=[];for(let i=0;i<n;i++){due=C.stepDue(due,{...t,ser:'srs',due});o.push(due)}delete C.S.t.srs;return o};
+  assert.deepEqual(run('2027-01-31',{rep:'monthly'},4),['2027-02-28','2027-03-31','2027-04-30','2027-05-31']);
+  assert.deepEqual(run('2027-01-30',{rep:'monthly'},3),['2027-02-28','2027-03-30','2027-04-30']);
+  assert.deepEqual(run('2027-01-28',{rep:'monthly'},3),['2027-02-28','2027-03-28','2027-04-28']);
+  assert.deepEqual(run('2026-12-31',{rep:'every',repN:2,repU:'m'},2),['2027-02-28','2027-04-30']);
+  assert.equal(run('2028-02-29',{rep:'yearly'},4)[3],'2032-02-29');
+  /* مهمة عُدّل موعدها إلى منتصف الشهر تتبع الموعد الجديد */
+  C.S.t.srs={id:'srs',due:'2027-01-31'};assert.equal(C.stepDue('2027-03-10',{rep:'monthly',ser:'srs',due:'2027-03-10'}),'2027-04-10');delete C.S.t.srs;
+  /* التقويم يعرض التكرارات المتوقعة بالأيام نفسها */
+  assert.deepEqual(C.occurrences({id:'q',rep:'monthly',due:'2027-01-31',status:'new'},'2027-01-01','2027-04-30'),['2027-02-28','2027-03-31','2027-04-30']);
+});
+
+test('بصمة النسخة في sw.js مطابقة للملفات',async()=>{const {stamp}=await import('./stamp.mjs');const r=stamp(false);assert.equal(r.have,r.want,'شغّل: node tests/stamp.mjs')});

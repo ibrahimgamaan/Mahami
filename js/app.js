@@ -260,7 +260,7 @@ function homeHtml(){
   const panels=cfg.order.filter(k=>!cfg.hidden.includes(k)).map(k=>{const x=P[k]();return `<section class="panel ${x.hot?'hot':''}" data-dash="${k}"><header><h3>${ic(x.i)}${esc(x.h)}</h3><a href="#${x.to}">عرض الكل</a></header>${x.b}</section>`}).join('');
   return `<div class="greet"><h2>${hi}${nm?' يا '+esc(nm):''}</h2><span class="mut small">${esc(fFull.format(new Date()))}</span></div>
 <div class="kpis"><a class="kpi ${c.late?'hot':''}" href="#today"><b>${c.late}</b><span>متأخرة</span></a><a class="kpi" href="#today"><b>${c.tod}</b><span>مستحقة اليوم</span></a><a class="kpi warn" href="#all" data-act="kpiwait"><b>${c.wait}</b><span>${esc(L('waiting'))}</span></a><a class="kpi" href="#cal"><b>${apptN}</b><span>مواعيد خلال ٧ أيام</span></a></div>
-<a class="kmini" href="#review">${ic('check')}<span>أنجزت ${esc(tasksN(doneW))} هذا الأسبوع</span><span class="mut">المراجعة الأسبوعية ‹</span></a>
+<a class="kmini" href="#review">${ic('check')}<span>${doneW?`أنجزت ${esc(tasksN(doneW))} هذا الأسبوع`:'لم تُنجز مهام هذا الأسبوع بعد'}</span><span class="mut">المراجعة الأسبوعية ‹</span></a>
 <div class="dash">${panels||'<div class="empty">كل الأقسام مخفية. اضغط زر التخصيص بالأعلى.</div>'}</div>`;
 }
 
@@ -353,7 +353,7 @@ function renderSync(){
   d.className=cls;t.textContent=x;
   const ms=$('#msync');if(ms){const show=store.mode==='db'&&!cls.includes(' ok');ms.hidden=!show;if(show){$('#msDot').className=cls;$('#msTxt').textContent=store.err?'تعذر الحفظ':!navigator.onLine?(store.pend?store.pend+' ينتظر':'غير متصل'):'مزامنة…'}}
   const inv=store.invites?.[0];
-  $('#banner').innerHTML=store.err?`<div class="banner">${esc(store.err)}</div>`:store.stale?'<div class="banner">تعذر الوصول إلى حسابك الآن، وتظهر آخر نسخة محفوظة على هذا الجهاز.</div>':inv&&!store.fam?`<div class="banner info">${ic('home')}<span>دُعيت للانضمام إلى مساحة «${esc(inv.name)}» العائلية.</span><button class="btn sm pri" data-act="joinfam" data-v="${esc(inv.id)}">انضمام</button></div>`:'';
+  $('#banner').innerHTML=store.err?`<div class="banner"><span>${esc(store.err)}</span>${store.dead?'<button class="btn sm" data-act="reopen">إعادة فتح التطبيق</button>':''}</div>`:store.famLost?`<div class="banner info">${ic('home')}<span>لم تعد عضواً في مساحة «${esc(store.famLost)}»، لذلك لا تظهر مهامها لديك. بقية مهامك كما هي.</span><button class="btn sm" data-act="famlostok">حسناً</button></div>`:store.stale?'<div class="banner">تعذر الوصول إلى حسابك الآن، وتظهر آخر نسخة محفوظة على هذا الجهاز.</div>':inv&&!store.fam?`<div class="banner info">${ic('home')}<span>دُعيت للانضمام إلى مساحة «${esc(inv.name)}» العائلية.</span><button class="btn sm pri" data-act="joinfam" data-v="${esc(inv.id)}">انضمام</button></div>`:'';
 }
 
 /* ---------- التفاصيل ---------- */
@@ -589,6 +589,8 @@ document.addEventListener('click',e=>{
   if(act==='revpick'){revPick=revPick===a.dataset.v||!a.dataset.v?null:a.dataset.v;render();return}
   if(act==='dec'){decide(a.closest('.dec').dataset.id,a.dataset.v,a);return}
   if(act==='emptytrash'){const ts=allTasks().filter(t=>t.deleted),ns=allNotes().filter(n=>n.deleted);confirmBox('تفريغ المحذوفات؟','ستُحذف '+[ts.length?tasksN(ts.length):'',ns.length?ns.length+(ns.length===1?' ملاحظة':' من الملاحظات'):''].filter(Boolean).join(' و')+' نهائياً.','حذف نهائي',()=>{for(const t of ts)hardDrop('t',t.id);for(const n of ns)hardDrop('n',n.id);toast('فُرّغت المحذوفات')});return}
+  if(act==='reopen'){location.reload();return}
+  if(act==='famlostok'){store.famLost='';renderSync();return}
   if(act==='nrestore'){const n=S.n[a.closest('[data-nid]').dataset.nid];if(n){editN(n.id,x=>delete x.deleted);toast('استُعيدت الملاحظة',null,()=>{location.hash='n-'+n.id})}return}
   if(act==='npurge'){const n=S.n[a.closest('[data-nid]').dataset.nid];if(n)confirmBox('حذف نهائي؟','ستُحذف «'+(n.title||'بلا عنوان')+'» ولا يمكن استعادتها.','حذف نهائي',()=>hardDrop('n',n.id));return}
   if(act==='archold'){const old=allTasks().filter(t=>live(t)&&isClosed(t)&&(t.doneAt||0)<Date.now()-90*864e5);for(const t of old)edit(t.id,x=>x.archived=Date.now(),'أُرشفت',true);render();toast('أُرشفت '+tasksN(old.length));return}
@@ -843,15 +845,19 @@ addEventListener('scroll',()=>$('#top').classList.toggle('sc',scrollY>4),{passiv
     const el=e.target,off=()=>{el.removeEventListener('touchmove',move);el.removeEventListener('touchend',off);el.removeEventListener('touchcancel',off);end()};
     el.addEventListener('touchmove',move,{passive:false});el.addEventListener('touchend',off);el.addEventListener('touchcancel',off)},{passive:true});
 })();
-addEventListener('online',render);addEventListener('offline',render);
+addEventListener('online',()=>syncRender());addEventListener('offline',()=>syncRender());
 let rzT;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{renderQaMode();if(openId)renderDetail()},200)});
 let installEvt=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;$('#instBtn').hidden=false});
 addEventListener('appinstalled',()=>{installEvt=null;$('#instBtn').hidden=true;toast('ثُبّت التطبيق على هذا الجهاز')});
 if('serviceWorker' in navigator&&!/[?&]nosw/.test(location.search)){
-  /* عند وصول نسخة جديدة من التطبيق يُعاد تحميل الصفحة مرة واحدة لتعمل الملفات الجديدة كلها معاً */
-  const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW||reloaded)return;reloaded=true;if(noteGuard())return;location.reload()});
+  /* عند اكتمال تنزيل نسخة جديدة يُعاد تحميل الصفحة مرة واحدة. إن كنت تكتب أو أمامك نافذة مفتوحة ننتظر حتى تنتهي، ولو انتقلت لتطبيق آخر؛ والنسخة الجديدة تظهر على أي حال عند الفتح التالي */
+  let hadSW=!!navigator.serviceWorker.controller,due=false;
+  const busy=()=>noteGuard()||typing()||!!openId||!!qIn.value.trim()||!!document.querySelector('.modal,.menu')||!!document.activeElement?.closest?.('#detail input,#detail textarea');
+  const swap=()=>{if(due&&!busy()){due=false;location.reload()}};
+  /* أول تثبيت لا يحتاج إعادة تحميل، وما بعده نسخة جديدة */
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW){hadSW=true;return}if(due)return;due=true;swap();setInterval(swap,3000)});
+  document.addEventListener('visibilitychange',()=>setTimeout(swap,300));
   addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{}));
 }
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.open){location.hash='today';setTimeout(()=>openDetail(e.data.open),100)}});
@@ -876,3 +882,8 @@ connect(()=>{syncRender();if(!purged&&store.ready){purged=true;setTimeout(purgeT
 startReminders();
 const oid=new URLSearchParams(location.search).get('open');if(oid)setTimeout(()=>S.t[oid]&&openDetail(oid),1500);
 export {match,sortT,sectionsFor,viewInfo,closeDetail,renderDetail};
+/* التطبيق المفتوح منذ الأمس: تتحدث «اليوم» و«متأخرة» عند تغيّر التاريخ أو العودة للتطبيق */
+let shownDay=today();
+const dayTick=()=>{if(!document.hidden&&today()!==shownDay){shownDay=today();syncRender()}};
+setInterval(dayTick,60000);document.addEventListener('visibilitychange',dayTick);
+window.__started?.();
